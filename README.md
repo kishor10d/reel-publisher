@@ -10,7 +10,7 @@ Post videos from a folder to Instagram as Reels. Drop an `.mp4` and a `.txt` int
 ## Quick start
 
 1. Clone or download this project.
-2. Copy `instagram_settings.example.json` to `instagram_settings.json` and put your token in it ([how to get one](#get-an-access-token)).
+2. Copy `instagram_settings.example.json` to `instagram_settings.json` and put your token and account ID in it ([step-by-step guide](#set-up-instagram-access)).
 3. Put your files in `ready/`. The names must match:
    ```
    ready/my-video.mp4
@@ -42,22 +42,102 @@ The `.txt` is read once, when the video joins the queue. After that, edit the ca
 
 Optional: `my-video.jpg` (or `my-video_thumb_vertical.jpg`) is shown as the preview in the panel. It becomes the Reel's cover only if you set up [cover images](#cover-images-optional).
 
-## Get an access token
+## Set up Instagram access
 
-You need an Instagram **professional** account (Business or Creator) and an app at [developers.facebook.com](https://developers.facebook.com/apps). Two kinds of token work with this project:
+You do this once. It gives you the two values the project needs: an **access token** and your **Instagram account ID**. Meta renames its menus now and then, so a label may differ slightly from what you see here.
 
-| | Facebook Login token | Instagram Login token (starts with `IG`) |
-|---|---|---|
-| Permissions | `instagram_basic`, `instagram_content_publish`, `pages_read_engagement` | `instagram_business_basic`, `instagram_business_content_publish` |
-| `ig_user_id` | Required: your Instagram account ID | Leave empty, it is looked up |
-| Needs a linked Facebook Page | Yes | No |
-| Renewal | You replace it when it expires | Renewed for 60 days after each post |
+### 1. Prepare your accounts
 
-**Which one?** This project uploads the file straight from your computer. Meta's [publishing guide](https://developers.facebook.com/docs/instagram-platform/content-publishing) documents that kind of upload for Facebook Login only, so an Instagram Login token may be refused at the upload step.
+1. In the Instagram app, switch to a **professional account** (Business or Creator). It is free.
+2. Connect that Instagram account to a **Facebook Page** you manage. Create a Page first if you don't have one. Instagram's help pages: [professional accounts](https://help.instagram.com/502981923235522), [connecting a Page](https://help.instagram.com/570895513091465).
+3. Your own Facebook account needs **Full control** of the Page, or at least access to **Content**.
 
-For an Instagram Login token: in your app's dashboard open **Instagram > API setup with Instagram business login** and press **Generate token** next to your account ([Meta's guide](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/get-started)). It expires after 60 days without a post.
+### 2. Create the app
 
-Keep `instagram_settings.json` private: anyone with the token can post to your account. Git ignores it.
+1. Open [developers.facebook.com/apps/creation](https://developers.facebook.com/apps/creation/) and log in with that Facebook account. Register as a developer if you are asked to.
+2. **App details:** enter any name, such as `My Reel Publisher`, and your email.
+3. **Use cases:** pick the one for managing content on Instagram.
+4. **Business:** choose **I don't want to connect a business portfolio yet**.
+5. Go through **Requirements** and **Overview**, then press **Go to dashboard**.
+6. If the dashboard offers two kinds of Instagram setup, use **API setup with Facebook login**.
+
+Leave the app in **Development** mode. You are its admin and only post to your own account, so it needs no App Review.
+
+### 3. Get a first token
+
+1. Open the [Graph API Explorer](https://developers.facebook.com/tools/explorer/).
+2. Under **Meta App**, choose your new app.
+3. Under **Permissions**, add these four:
+   - `instagram_basic`
+   - `instagram_content_publish`
+   - `pages_show_list`
+   - `pages_read_engagement`
+
+   If you got your role on the Page through a business portfolio, add `ads_management` and `ads_read` too.
+4. Press the button that generates an access token. Log in, and select your Page **and** your Instagram account when asked.
+
+This token works for only about an hour, so carry on with the next step.
+
+### 4. Make it long-lived
+
+In your app's dashboard, open **App settings > Basic** and copy the **App ID** and **App secret**. Put them and the token from step 3 into this address, and open it in your browser:
+
+```
+https://graph.facebook.com/v23.0/oauth/access_token?grant_type=fb_exchange_token&client_id=APP_ID&client_secret=APP_SECRET&fb_exchange_token=TOKEN_FROM_STEP_3
+```
+
+Copy the `access_token` from the answer. It lasts about 60 days. Then remove the address from your browser history, because it contains your app secret.
+
+### 5. Get the Page token and your Instagram account ID
+
+1. Back in the Graph API Explorer, paste the long-lived token into the **Access Token** field.
+2. Run this request:
+   ```
+   me/accounts?fields=name,access_token,instagram_business_account{id,username}
+   ```
+3. Find your Page in the answer and copy two values:
+
+```
+{
+  "name": "My Page",
+  "access_token": "EAAB...",               <- access_token for the settings
+  "instagram_business_account": {
+    "id": "17841400000000000",             <- ig_user_id for the settings
+    "username": "my_account"
+  }
+}
+```
+
+This Page token has **no expiry date** when it comes from a long-lived token. It can still stop working, for example if you change your Facebook password or remove the app. If that happens, repeat steps 3 to 5.
+
+### 6. Add them to the settings
+
+Copy `instagram_settings.example.json` to `instagram_settings.json` and fill in both values:
+
+```json
+{
+  "access_token": "EAAB...",
+  "ig_user_id": "17841400000000000"
+}
+```
+
+Start the panel and press **Check token**, or run `python post.py --check`. You should see your Instagram username.
+
+Keep `instagram_settings.json` and your app secret private: anyone with the token can post to your account. Git ignores the settings file.
+
+### If the setup does not work
+
+| Problem | What to check |
+|---|---|
+| `me/accounts` returns an empty list | The Page was not selected in step 3, or `pages_show_list` is missing. Generate the token again. |
+| No `instagram_business_account` in the answer | The Instagram account is not professional, or not connected to that Page (step 1) |
+| "Error validating access token" | The token expired or was cut off when copied. Repeat steps 3 to 5. |
+| **Check token** works but posting is refused | `instagram_content_publish` is missing, or Meta wants you to complete Page Publishing Authorization for the Page |
+| This needs "ig_user_id" | Add the account ID from step 5 |
+
+### Instagram Login tokens
+
+Meta also offers tokens that start with `IG` and need no Facebook Page. The project accepts them, but Meta's [publishing guide](https://developers.facebook.com/docs/instagram-platform/content-publishing) documents uploading a file from your computer for Facebook Login only, so posting may be refused. To try one, open **Instagram > API setup with Instagram business login** in your app's dashboard, press **Generate token**, and leave `ig_user_id` empty. It lasts 60 days and is renewed after each post.
 
 ## Cover images (optional)
 
@@ -85,7 +165,7 @@ Uploaded covers are public and stay in the repository. You can delete them once 
 | Key | Meaning |
 |---|---|
 | `access_token` | Your token (required) |
-| `ig_user_id` | Your Instagram account ID |
+| `ig_user_id` | Your Instagram account ID (required, except for tokens that start with `IG`) |
 | `thumb_offset_ms` | Which moment of the video becomes the cover; default `1500` (1.5 seconds) |
 | `ready_dir` | Use another folder instead of `ready/`, for example `"D:/videos/ready"` |
 | `github_covers` | Optional, see [cover images](#cover-images-optional) |
