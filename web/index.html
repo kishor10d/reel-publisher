@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reel Publisher</title>
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--ink:#1a1a1e;--mut:#6b6b73;--line:#e3ded2;--brand:#d62839;--ok:#1f9d55;--warn:#e0a100;--blue:#2f67be}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:12px 24px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;margin-right:auto}
+.pill{padding:4px 12px;border-radius:99px;font-size:13px;background:#333;color:#fff}.pill.ok{background:var(--ok)}.pill.bad{background:var(--brand)}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);padding:7px 14px;border-radius:8px}
+button:hover{background:#f0ece2}button.primary{background:var(--brand);color:#fff;border-color:var(--brand);font-weight:600}button.primary:hover{background:#b81f2f}
+button.sm{padding:4px 10px;font-size:13px}button:disabled{opacity:.5;cursor:not-allowed}
+header button{background:#2b2b30;color:#fff;border-color:#444}header button:hover{background:#3a3a42}
+main{max-width:1100px;margin:0 auto;padding:20px 24px 80px}
+.chips{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}.chip{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px}.chip b{font-size:20px;display:block}
+h2{font-size:16px;margin:26px 0 10px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;gap:16px}
+.next{border:2px solid var(--brand)}
+.th{width:120px;flex:none}.th img,.th video,.th .noth{width:120px;height:213px;object-fit:cover;border-radius:10px;background:#ddd;display:block;cursor:pointer}
+.next .th{width:150px}.next .th img,.next .th video,.next .th .noth{width:150px;height:267px}
+.body{flex:1;min-width:0}.title{font-weight:600;margin-bottom:2px}.meta{color:var(--mut);font-size:13px;margin-bottom:8px;word-break:break-all}
+textarea{width:100%;min-height:96px;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:8px;resize:vertical}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.badge{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;color:#fff;margin-left:6px;vertical-align:middle}
+.b-waiting{background:var(--blue)}.b-posted{background:var(--ok)}.b-failed{background:var(--brand)}.b-hold{background:var(--warn)}.b-skipped{background:#888}.b-posting{background:#8a3ffc}
+.err{color:var(--brand);font-size:13px;margin-top:6px;white-space:pre-wrap}
+.row{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:8px;display:flex;gap:12px;align-items:center}
+.row.drag{opacity:.4}.row.over{border-color:var(--brand);border-style:dashed}
+.handle{cursor:grab;color:var(--mut);font-size:20px;user-select:none}.num{width:28px;color:var(--mut);text-align:right}
+.row img,.row video{width:36px;height:64px;object-fit:cover;border-radius:6px;cursor:pointer;background:#ddd}.row .noimg{width:36px;height:64px;background:#ddd;border-radius:6px}
+.row .info{flex:1;min-width:0}.row .info .title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+details{margin-top:6px}summary{cursor:pointer;color:var(--blue);font-size:13px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:20}.modal.show{display:flex}
+.box{background:#fff;border-radius:14px;padding:18px;max-width:92vw;max-height:92vh;overflow:auto;min-width:420px}
+.box video{max-height:78vh;max-width:80vw;display:block}
+pre{background:#111;color:#cfe;padding:10px;border-radius:8px;max-height:300px;overflow:auto;font-size:13px;white-space:pre-wrap}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;display:none;z-index:30;max-width:80vw}
+.empty{color:var(--mut);padding:10px 2px}
+</style></head><body>
+<header>
+  <h1>🎬 Reel Publisher</h1>
+  <span id="acct" class="pill">account: not checked</span>
+  <button onclick="checkToken()">Check token</button>
+  <button onclick="scanDir()">Scan folder</button>
+  <button onclick="syncIG()" title="Looks at your recent Instagram posts and marks matching videos as posted">Sync Instagram</button>
+  <button onclick="showLog()">History</button>
+</header>
+<main>
+  <div class="chips" id="chips"></div>
+  <h2>Next to post</h2><div id="next"></div>
+  <h2>Queue (drag ⠿ to change the order)</h2><div id="queue"></div>
+  <h2>Posted</h2><div id="posted"></div>
+  <h2>Skipped</h2><div id="skipped"></div>
+</main>
+<div class="modal" id="mvid"><div class="box"><video id="vid" controls></video><div style="text-align:right;margin-top:8px"><button onclick="closeVid()">Close</button></div></div></div>
+<div class="modal" id="mjob"><div class="box"><h3 id="jt" style="margin-top:0">Posting ...</h3><pre id="jlog"></pre><div style="text-align:right;margin-top:8px"><button id="jclose" onclick="closeJob()" disabled>Close</button></div></div></div>
+<div class="modal" id="mlog"><div class="box"><h3 style="margin-top:0">History</h3><pre id="logbox"></pre><div style="text-align:right"><button onclick="document.getElementById('mlog').classList.remove('show')">Close</button></div></div></div>
+<div id="toast"></div>
+<script>
+let S=null, dragBase=null, pollT=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const q=s=>esc(JSON.stringify(s)); // a file name as an argument inside onclick="..."
+async function api(path,body){
+  const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Admin':'1'},body:JSON.stringify(body)});
+  let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok&&!j.error)j.error='HTTP '+r.status; return j;
+}
+function toast(m,ms=3500){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms)}
+async function load(){S=await api('/api/state');render();}
+function thumb(v,cls){const u=encodeURIComponent(v.base),c=`onclick="playVid(${q(v.base)})" title="Click to play"`;
+  if(!v.has_video)return `<div class="${cls}" title="Video file not found"></div>`;
+  return v.has_thumb?`<img src="/thumb/${u}" ${c}>`:`<video src="/video/${u}#t=1.5" preload="metadata" muted ${c}></video>`}
+function badge(v){return `<span class="badge b-${v.status}">${v.status}</span>`+(!v.has_video&&v.status!=='posted'?'<span class="badge b-failed">file missing</span>':'')}
+function render(){
+  const c=S.counts,vs=S.videos;
+  $('chips').innerHTML=['waiting','failed','posted','hold','skipped'].map(k=>`<div class="chip"><b>${c[k]||0}</b>${k}</div>`).join('')+`<div class="chip"><b>${vs.length}</b>total</div>`;
+  const a=S.account; const ac=$('acct');
+  if(a.username){ac.textContent='@'+a.username+' ✓';ac.className='pill ok'}else if(a.error){ac.textContent='token problem';ac.className='pill bad';ac.title=a.error}else{ac.textContent='account: not checked';ac.className='pill'}
+  const nx=vs.find(v=>v.base===S.next);
+  $('next').innerHTML=nx?card(nx):`<div class="empty">Nothing waiting. Put an .mp4 and a .txt with the same name in <b>${esc(S.ready_dir)}</b></div>`;
+  const q=vs.filter(v=>['waiting','failed','hold'].includes(v.status)&&v.base!==S.next);
+  $('queue').innerHTML=q.length?q.map((v,i)=>rowq(v,i+2)).join(''):'<div class="empty">No more videos in the queue.</div>';
+  const p=vs.filter(v=>v.status==='posted').sort((x,y)=>(y.posted_at||'').localeCompare(x.posted_at||'')||y.pos-x.pos);
+  $('posted').innerHTML=p.length?p.map(rowp).join(''):'<div class="empty">None yet.</div>';
+  const s=vs.filter(v=>v.status==='skipped');
+  $('skipped').innerHTML=s.length?s.map(rowp).join(''):'<div class="empty">None.</div>';
+  document.querySelectorAll('.row[draggable]').forEach(el=>{
+    el.ondragstart=e=>{dragBase=el.dataset.b;el.classList.add('drag')};
+    el.ondragend=()=>{dragBase=null;el.classList.remove('drag');document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'))};
+    el.ondragover=e=>{e.preventDefault();el.classList.add('over')};
+    el.ondragleave=()=>el.classList.remove('over');
+    el.ondrop=e=>{e.preventDefault();dropOn(el.dataset.b)};
+  });
+}
+function card(v){return `<div class="card next"><div class="th">${thumb(v,'noth')}</div><div class="body">
+ <div class="title">${esc(v.title||v.base)} ${badge(v)}</div><div class="meta">${esc(v.base)}.mp4</div>
+ <textarea id="cap_${esc(v.base)}" onblur="saveCap(${q(v.base)})">${esc(v.caption)}</textarea>
+ ${v.error?`<div class="err">${esc(v.error)}</div>`:''}
+ <div class="acts"><button class="primary" onclick="post(${q(v.base)})">▶ Post to Instagram</button>
+ <button onclick="setSt(${q(v.base)},'hold')">Hold</button><button onclick="setSt(${q(v.base)},'skipped')">Skip</button>
+ <button onclick="markPosted(${q(v.base)})">Mark as posted</button>
+ <button onclick="markUpto(${q(v.base)})" title="Marks this video and every earlier one as already posted">Mark this &amp; earlier as posted</button></div></div></div>`}
+function rowq(v,n){return `<div class="row" draggable="true" data-b="${esc(v.base)}"><span class="handle">⠿</span><span class="num">${n}</span>${thumb(v,'noimg')}
+ <div class="info"><div class="title">${esc(v.title||v.base)} ${badge(v)}</div><div class="meta" style="margin:0">${esc(v.base)}${v.error?' · '+esc(v.error.slice(0,90)):''}</div>
+ <details><summary>caption</summary><textarea id="cap_${esc(v.base)}" onblur="saveCap(${q(v.base)})">${esc(v.caption)}</textarea></details></div>
+ <button class="sm" onclick="toTop(${q(v.base)})">To top</button>
+ <button class="sm" onclick="post(${q(v.base)})">Post</button>
+ ${v.status==='hold'?`<button class="sm" onclick="setSt(${q(v.base)},'waiting')">Unhold</button>`:`<button class="sm" onclick="setSt(${q(v.base)},'hold')">Hold</button>`}
+ <button class="sm" onclick="setSt(${q(v.base)},'skipped')">Skip</button>
+ <button class="sm" onclick="markUpto(${q(v.base)})" title="Marks this and every earlier video as already posted">Posted up to here</button></div>`}
+function rowp(v){return `<div class="row">${thumb(v,'noimg')}
+ <div class="info"><div class="title">${esc(v.title||v.base)} ${badge(v)}</div>
+ <div class="meta" style="margin:0">${esc(v.base)} ${v.posted_at?'· '+esc(v.posted_at):''} ${v.note?'· '+esc(v.note):''} ${v.link?`· <a href="${esc(v.link)}" target="_blank">open reel</a>`:''}</div></div>
+ <button class="sm" onclick="setSt(${q(v.base)},'waiting')">Back to queue</button>
+ ${v.status==='posted'?`<button class="sm" onclick="repost(${q(v.base)})">Re-post</button>`:''}</div>`}
+async function saveCap(b){const t=$('cap_'+b);if(t)await api('/api/caption',{base:b,caption:t.value})}
+async function setSt(b,st){const r=await api('/api/status',{base:b,status:st});await load();if(r.error)toast(r.error)}
+async function markPosted(b){const l=prompt('Reel link (optional):','');if(l===null)return;await api('/api/status',{base:b,status:'posted',link:l});await load();toast('Marked as posted')}
+async function markUpto(b){if(!confirm('Mark THIS video and ALL earlier videos in the queue as already posted?\nUse this for videos you posted before the panel existed.'))return;const r=await api('/api/mark_upto',{base:b});await load();toast(r.marked+' videos marked as posted')}
+async function toTop(b){const ord=S.videos.filter(v=>['waiting','failed','hold'].includes(v.status)).map(v=>v.base).filter(x=>x!==b);ord.unshift(b);await api('/api/reorder',{order:ord});await load()}
+async function dropOn(target){const from=dragBase;if(!from||from===target)return;const ord=S.videos.filter(v=>['waiting','failed','hold'].includes(v.status)).map(v=>v.base);
+  const f=ord.indexOf(from);ord.splice(f,1);ord.splice(ord.indexOf(target),0,from);await api('/api/reorder',{order:ord});await load()}
+function playVid(b){$('vid').src='/video/'+encodeURIComponent(b);$('mvid').classList.add('show');$('vid').play().catch(()=>{})}
+function closeVid(){$('vid').pause();$('vid').removeAttribute('src');$('mvid').classList.remove('show')}
+async function post(b,force){
+  const v=S.videos.find(x=>x.base===b);
+  if(!confirm('Post this video to Instagram now?\n\n'+(v.title||b)))return;
+  await saveCap(b);const t=$('cap_'+b);
+  const r=await api('/api/post',{base:b,caption:t?t.value:undefined});
+  if(r.error){toast(r.error);return}
+  $('mjob').classList.add('show');$('jclose').disabled=true;$('jt').textContent='Posting ...';poll();
+}
+async function repost(b){if(!confirm('This video is already posted. Delete the old reel on Instagram first if you do not want a duplicate. Continue?'))return;await api('/api/status',{base:b,status:'waiting'});await load();toast('Moved back to the queue; press Post.')}
+function poll(){clearInterval(pollT);pollT=setInterval(async()=>{const j=await api('/api/job');$('jlog').textContent=(j.steps||[]).join('\n');
+  if(j.done){clearInterval(pollT);$('jclose').disabled=false;$('jt').textContent=j.ok?'✅ Posted':'❌ Failed';if(j.ok&&j.link)$('jlog').textContent+='\n'+j.link;load()}},1500)}
+function closeJob(){$('mjob').classList.remove('show');load()}
+async function checkToken(){toast('Checking ...');const r=await api('/api/check',{});await load();toast(r.username?'Token OK: @'+r.username:'Problem: '+r.error,7000)}
+async function scanDir(){const r=await api('/api/scan',{});await load();toast(r.added+' new videos added')}
+async function syncIG(){toast('Asking Instagram ...');const r=await api('/api/sync_instagram',{});await load();toast(r.error?r.error:`Checked ${r.checked} recent posts, ${r.found.length} matched and marked as posted`,6000)}
+async function showLog(){const l=await api('/api/log');$('logbox').textContent=l.map(x=>x.t+'  '+x.base+'  '+x.msg).join('\n')||'(empty)';$('mlog').classList.add('show')}
+// pick up files dropped into the folder: when the page opens, when you come back to it, and every 15 seconds
+async function autoScan(){const busy=/TEXTAREA|INPUT/.test(document.activeElement.tagName)||dragBase||document.querySelector('.modal.show,details[open]');
+  if(busy||document.hidden)return;const r=await api('/api/scan',{});if(r.added){await load();toast(r.added+' new or updated')}}
+api('/api/scan',{}).then(load);addEventListener('focus',autoScan);setInterval(autoScan,15000);
+</script></body></html>

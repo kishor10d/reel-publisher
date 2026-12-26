@@ -1,0 +1,13 @@
+# your access token: never commit this
+instagram_settings.json
+*.tmp
+
+# your videos and your queue
+/ready/*
+!/ready/.gitkeep
+/data/*
+!/data/.gitkeep
+
+__pycache__/
+*.pyc
+.DS_Store
