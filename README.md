@@ -2,10 +2,16 @@
 
 Post videos from a folder to Instagram as Reels. Drop an `.mp4` and a `.txt` into `ready/`, open the panel, press **Post**.
 
+![The Reel Publisher panel: the next Reel with its cover and caption, and the queue below](docs/panel-light.jpg)
+
 - Runs on your own computer; your Instagram token stays there and is only sent to Meta's servers
 - Needs only Python 3.8 or newer: nothing else to install
 - Keeps a queue in SQLite, so the panel and the command line never post the same video twice
 - Edit captions, reorder, hold or skip videos before posting
+
+| Posted Reels | Dark mode |
+|---|---|
+| ![Posted Reels shown as a grid of covers](docs/posted-grid.jpg) | ![The panel in dark mode](docs/panel-dark.jpg) |
 
 ## Quick start
 
@@ -17,7 +23,7 @@ Post videos from a folder to Instagram as Reels. Drop an `.mp4` and a `.txt` int
    ready/my-video.txt
    ```
 4. Start the panel: double-click `start.bat` (Windows) or run `./start.sh` (macOS, Linux). It opens http://localhost:8000.
-5. Press **Check token**, then **Post to Instagram**.
+5. Check that your account name shows at the top, then press **Post to Instagram**.
 
 New files appear in the panel by themselves within a few seconds. Nothing is posted until you press the button.
 
@@ -121,7 +127,7 @@ Copy `instagram_settings.example.json` to `instagram_settings.json` and fill in 
 }
 ```
 
-Start the panel and press **Check token**, or run `python post.py --check`. You should see your Instagram username.
+Start the panel and press the account button at the top, or run `python post.py --check`. You should see your Instagram username.
 
 Keep `instagram_settings.json` and your app secret private: anyone with the token can post to your account. Git ignores the settings file.
 
@@ -132,7 +138,7 @@ Keep `instagram_settings.json` and your app secret private: anyone with the toke
 | `me/accounts` returns an empty list | The Page was not selected in step 3, or `pages_show_list` is missing. Generate the token again. |
 | No `instagram_business_account` in the answer | The Instagram account is not professional, or not connected to that Page (step 1) |
 | "Error validating access token" | The token expired or was cut off when copied. Repeat steps 3 to 5. |
-| **Check token** works but posting is refused | `instagram_content_publish` is missing, or Meta wants you to complete Page Publishing Authorization for the Page |
+| Your account name shows but posting is refused | `instagram_content_publish` is missing, or Meta wants you to complete Page Publishing Authorization for the Page |
 | This needs "ig_user_id" | Add the account ID from step 5 |
 
 ### Instagram Login tokens
@@ -152,7 +158,7 @@ By default the cover is a frame of the video. To use your own image, Instagram n
      "token": "github_pat_..."
    }
    ```
-4. Press **Check token** in the panel; it also checks the repository.
+4. Press the account button at the top of the panel; it also checks the repository.
 
 Put a JPEG next to the video: `my-video_thumb_vertical.jpg` or `my-video.jpg`, vertical 9:16 (1080 x 1920 works well), up to 8 MB. If there is no image, or anything goes wrong with it, the Reel is posted with a video frame as before and the log says why.
 
@@ -188,7 +194,7 @@ python post.py --check      test the token
 
 - **"Request processing failed"**: Instagram sometimes refuses an upload and accepts it a minute later. Press Post again.
 - **"The Reel may still have gone live"**: look at your profile first. If it is there, use **Mark as posted**.
-- **Already posted some of these videos?** Press **Sync Instagram** to match recent posts by caption, or **Posted up to here** on the last one you posted.
+- **Already posted some of these videos?** Press **Sync Instagram** to match recent posts by caption, or choose **Mark this and earlier as posted** from the menu of the last one you posted.
 - **Start over:** stop the panel and delete `data/queue.db`. The panel then forgets what was posted.
 
 Instagram limits how many posts an account can publish through the API in 24 hours.

@@ -1,146 +1,354 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Reel Publisher</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='1' width='20' height='30' rx='6' fill='%23c8175d'/%3E%3Cpath d='M13 10.5v11l9-5.5z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
-:root{--bg:#f4f1ea;--card:#fff;--ink:#1a1a1e;--mut:#6b6b73;--line:#e3ded2;--brand:#d62839;--ok:#1f9d55;--warn:#e0a100;--blue:#2f67be}
-*{box-sizing:border-box}body{margin:0;font:15px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
-header{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:12px 24px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-header h1{font-size:18px;margin:0;margin-right:auto}
-.pill{padding:4px 12px;border-radius:99px;font-size:13px;background:#333;color:#fff}.pill.ok{background:var(--ok)}.pill.bad{background:var(--brand)}
-button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);padding:7px 14px;border-radius:8px}
-button:hover{background:#f0ece2}button.primary{background:var(--brand);color:#fff;border-color:var(--brand);font-weight:600}button.primary:hover{background:#b81f2f}
-button.sm{padding:4px 10px;font-size:13px}button:disabled{opacity:.5;cursor:not-allowed}
-header button{background:#2b2b30;color:#fff;border-color:#444}header button:hover{background:#3a3a42}
-main{max-width:1100px;margin:0 auto;padding:20px 24px 80px}
-.chips{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}.chip{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px}.chip b{font-size:20px;display:block}
-h2{font-size:16px;margin:26px 0 10px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;gap:16px}
-.next{border:2px solid var(--brand)}
-.th{width:120px;flex:none}.th img,.th video,.th .noth{width:120px;height:213px;object-fit:cover;border-radius:10px;background:#ddd;display:block;cursor:pointer}
-.next .th{width:150px}.next .th img,.next .th video,.next .th .noth{width:150px;height:267px}
-.body{flex:1;min-width:0}.title{font-weight:600;margin-bottom:2px}.meta{color:var(--mut);font-size:13px;margin-bottom:8px;word-break:break-all}
-textarea{width:100%;min-height:96px;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:8px;resize:vertical}
-.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.badge{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;color:#fff;margin-left:6px;vertical-align:middle}
-.b-waiting{background:var(--blue)}.b-posted{background:var(--ok)}.b-failed{background:var(--brand)}.b-hold{background:var(--warn)}.b-skipped{background:#888}.b-posting{background:#8a3ffc}
-.err{color:var(--brand);font-size:13px;margin-top:6px;white-space:pre-wrap}
-.row{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:8px;display:flex;gap:12px;align-items:center}
-.row.drag{opacity:.4}.row.over{border-color:var(--brand);border-style:dashed}
-.handle{cursor:grab;color:var(--mut);font-size:20px;user-select:none}.num{width:28px;color:var(--mut);text-align:right}
-.row img,.row video{width:36px;height:64px;object-fit:cover;border-radius:6px;cursor:pointer;background:#ddd}.row .noimg{width:36px;height:64px;background:#ddd;border-radius:6px}
-.row .info{flex:1;min-width:0}.row .info .title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-details{margin-top:6px}summary{cursor:pointer;color:var(--blue);font-size:13px}
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:20}.modal.show{display:flex}
-.box{background:#fff;border-radius:14px;padding:18px;max-width:92vw;max-height:92vh;overflow:auto;min-width:420px}
-.box video{max-height:78vh;max-width:80vw;display:block}
-pre{background:#111;color:#cfe;padding:10px;border-radius:8px;max-height:300px;overflow:auto;font-size:13px;white-space:pre-wrap}
-#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;display:none;z-index:30;max-width:80vw}
-.empty{color:var(--mut);padding:10px 2px}
-</style></head><body>
-<header>
-  <h1>🎬 Reel Publisher</h1>
-  <span id="acct" class="pill">account: not checked</span>
-  <button onclick="checkToken()">Check token</button>
-  <button onclick="scanDir()">Scan folder</button>
-  <button onclick="syncIG()" title="Looks at your recent Instagram posts and marks matching videos as posted">Sync Instagram</button>
-  <button onclick="showLog()">History</button>
-</header>
-<main>
-  <div class="chips" id="chips"></div>
-  <h2>Next to post</h2><div id="next"></div>
-  <h2>Queue (drag ⠿ to change the order)</h2><div id="queue"></div>
-  <h2>Posted</h2><div id="posted"></div>
-  <h2>Skipped</h2><div id="skipped"></div>
+:root{
+  --bg:#f3f3f8;--panel:#fff;--sunk:#f7f7fb;--ink:#1b1730;--mut:#686480;--line:#e2e1ec;
+  --accent:#c8175d;--accent-h:#a90f4c;--tint:#fdeaf2;--ok:#157a4b;--ok-t:#e2f5ea;--warn:#8a5a00;--warn-t:#fdf1d6;--bad:#b3261e;--bad-t:#fdeae8;
+  --shadow:0 1px 2px rgba(27,23,48,.05),0 12px 32px -16px rgba(27,23,48,.22);
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Nirmala UI","Noto Sans Devanagari",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#13111e;--panel:#1d1a2b;--sunk:#252136;--ink:#f1eff8;--mut:#a7a2bd;--line:#332e47;
+  --accent:#d42a6e;--accent-h:#e54784;--tint:#3b1a2e;--ok:#6fd6a0;--ok-t:#17352a;--warn:#f0c264;--warn-t:#3a2e15;--bad:#ff9d94;--bad-t:#41201f;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px -16px rgba(0,0,0,.7);
+}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font)}
+h1,h2,h3,p{margin:0}
+button,textarea,input{font:inherit;color:inherit}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:7px 15px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-weight:550;cursor:pointer;white-space:nowrap;text-decoration:none;color:var(--ink)}
+.btn:hover{background:var(--sunk);border-color:var(--mut)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.main{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.main:hover{background:var(--accent-h);border-color:var(--accent-h)}
+.btn.big{min-height:46px;padding:10px 24px;font-size:16px;border-radius:12px}
+.btn.bare{border-color:transparent;background:none}
+.btn.bare:hover{background:var(--sunk)}
+.icon{width:38px;padding:0}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* top bar */
+header{background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+header .wrap{display:flex;align-items:center;gap:6px;min-height:64px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
+.brand{display:flex;align-items:center;gap:11px;margin-right:auto}
+.brand i{width:22px;height:33px;border-radius:7px;background:var(--accent);display:grid;place-items:center}
+.brand i:after{content:"";margin-left:2px;border:5.5px solid transparent;border-left:9px solid #fff;border-right:0}
+.brand h1{font-size:18px;font-weight:680;letter-spacing:-.01em}
+.acct{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 14px;margin-right:6px;border:0;border-radius:99px;background:var(--sunk);font-weight:550;cursor:pointer}
+.acct:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.acct.ok{background:var(--ok-t);color:var(--ok)}.acct.ok:before{background:currentColor}
+.acct.bad{background:var(--bad-t);color:var(--bad)}.acct.bad:before{background:currentColor}
+
+/* notices */
+.note{margin-top:20px;padding:13px 16px;border-radius:12px;background:var(--bad-t);color:var(--bad);overflow-wrap:anywhere}
+.note a{color:inherit;font-weight:600}
+
+/* next reel */
+.next{display:grid;grid-template-columns:252px minmax(0,1fr);gap:32px;margin:28px 0 36px;padding:24px;background:var(--panel);border-radius:22px;box-shadow:var(--shadow)}
+.cover{position:relative;display:block;width:100%;aspect-ratio:9/16;padding:0;border:0;border-radius:14px;overflow:hidden;background:var(--sunk);cursor:pointer}
+.cover img,.cover video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.cover .play{position:absolute;left:12px;bottom:12px;width:48px;height:48px;border-radius:50%;background:rgba(20,16,36,.62);display:grid;place-items:center;transition:transform .15s}
+.cover .play:after{content:"";margin-left:5px;border:9px solid transparent;border-left:15px solid #fff;border-right:0}
+.cover:hover .play{transform:scale(1.1)}
+.cover.gone{cursor:default;display:grid;place-items:center;color:var(--mut);font-size:12px;text-align:center}
+.edit{display:flex;flex-direction:column;min-width:0}
+.edit h2{font-size:25px;line-height:1.3;font-weight:680;letter-spacing:-.015em;text-wrap:balance;margin-top:4px;overflow-wrap:anywhere}
+.lead{color:var(--accent);font-weight:620}
+.file{color:var(--mut);font-size:13px;overflow-wrap:anywhere}
+.edit .file{margin:4px 0 16px}
+textarea{width:100%;flex:1;min-height:190px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--sunk);line-height:1.6;resize:vertical}
+textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;background:var(--panel)}
+.count{display:flex;gap:16px;margin:7px 2px 16px;color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+.count .over{color:var(--bad);font-weight:600}.count .saved{margin-left:auto;color:var(--ok)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.err{margin:0 0 14px;padding:11px 14px;border-radius:10px;background:var(--bad-t);color:var(--bad);font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.blank{margin:28px 0 36px;padding:56px 24px;text-align:center;background:var(--panel);border-radius:22px;box-shadow:var(--shadow)}
+.blank h2{font-size:24px;letter-spacing:-.015em}.blank p{color:var(--mut);max-width:520px;margin:8px auto 0}
+code{padding:2px 7px;border-radius:6px;background:var(--sunk);color:var(--ink);font:13px ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+
+/* tabs */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.tabs button{padding:10px 16px;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;background:none;color:var(--mut);font-weight:600;cursor:pointer}
+.tabs button:focus-visible{outline-offset:-3px;border-radius:8px}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--accent)}
+.tabs span{margin-left:6px;font-weight:500;color:var(--mut);font-variant-numeric:tabular-nums}
+#list{padding-bottom:90px}
+.none{padding:44px 0;text-align:center;color:var(--mut)}
+
+/* queue */
+.row{position:relative;display:grid;grid-template-columns:24px 48px minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px 12px 10px 8px;margin-bottom:8px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.row:hover{border-color:var(--mut)}
+.row.flat{grid-template-columns:48px minmax(0,1fr) auto;padding-left:12px}
+.row .cover{border-radius:8px}.row .play{display:none}
+.row.drag{opacity:.4}
+.row.before:before,.row.after:after{content:"";position:absolute;left:0;right:0;height:3px;border-radius:3px;background:var(--accent)}
+.row.before:before{top:-7px}.row.after:after{bottom:-7px}
+.grip{cursor:grab;color:var(--mut);display:grid;place-items:center;height:100%}.grip svg{fill:currentColor;stroke:none}
+.t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{display:inline-block;margin-right:7px;padding:1px 9px;border-radius:99px;font-size:12.5px;font-weight:600;background:var(--sunk);color:var(--mut)}
+.tag.failed,.tag.missing{background:var(--bad-t);color:var(--bad)}.tag.hold{background:var(--warn-t);color:var(--warn)}.tag.posting{background:var(--tint);color:var(--accent)}
+.row .acts{flex-wrap:nowrap;gap:4px}
+.row details.cap{grid-column:3/-1}.row.flat details.cap{grid-column:2/-1}
+.capbox{grid-column:1/-1;padding:4px 4px 4px}.capbox textarea{min-height:130px}.capbox .count{margin-bottom:2px}
+
+/* menu */
+.menu{position:relative}.menu summary{list-style:none}.menu summary::-webkit-details-marker{display:none}
+.menu div{position:absolute;right:0;top:calc(100% + 4px);z-index:8;min-width:238px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.menu.upward div{top:auto;bottom:calc(100% + 4px)}
+.menu div button{white-space:nowrap;display:block;width:100%;padding:8px 12px;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer}
+.menu div button:hover,.menu div button:focus-visible{background:var(--sunk)}
+
+/* posted: like a profile grid */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:20px 14px}
+.post .cover .play{width:40px;height:40px;opacity:0}.post .cover:hover .play,.post .cover:focus-visible .play{opacity:1}
+.post .play:after{border-width:8px;border-left-width:14px}
+.post .foot{display:flex;align-items:flex-start;gap:2px;margin-top:8px}
+.post .foot>div:first-child{flex:1;min-width:0}
+.post .t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:14px;line-height:1.4}
+.post .menu .btn{min-height:30px;width:30px}
+
+/* dialogs */
+dialog{width:min(480px,calc(100vw - 32px));max-height:calc(100vh - 48px);padding:26px;border:0;border-radius:20px;background:var(--panel);color:var(--ink);box-shadow:0 24px 80px rgba(10,6,24,.45)}
+dialog::backdrop{background:rgba(16,12,30,.6)}
+dialog h3{font-size:20px;letter-spacing:-.01em;margin-bottom:6px;overflow-wrap:anywhere}
+dialog p{color:var(--mut);white-space:pre-line;overflow-wrap:anywhere}
+dialog input{width:100%;margin-top:16px;padding:10px 13px;border:1px solid var(--line);border-radius:10px;background:var(--sunk)}
+dialog .acts{justify-content:flex-end;margin-top:22px}
+#view{width:auto;padding:0;background:#000;overflow:hidden}
+#view video{display:block;max-height:calc(100vh - 60px);max-width:calc(100vw - 32px)}
+#view .btn{position:absolute;top:10px;right:10px;z-index:1;background:rgba(0,0,0,.55);border:0;color:#fff}
+.steps{list-style:none;margin:18px 0 0;padding:0}
+.steps li{position:relative;display:flex;gap:14px;padding-bottom:18px;color:var(--mut)}
+.steps li:last-child{padding-bottom:0}
+.steps li:before{content:"";flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);background:var(--panel);z-index:1}
+.steps li:not(:last-child):after{content:"";position:absolute;left:10px;top:22px;bottom:0;width:2px;background:var(--line)}
+.steps .now{color:var(--ink);font-weight:600}.steps .now:before{border-color:var(--accent);border-right-color:transparent;animation:spin .9s linear infinite}
+.steps .done{color:var(--ink)}.steps .done:before,.steps .fail:before{display:grid;place-items:center;border:0;color:#fff;font-size:13px;font-weight:700;line-height:1}
+.steps .done:before{content:"✓";background:#1c9a60}.steps .done:after{background:#1c9a60!important}
+.steps .fail{color:var(--bad);font-weight:600}.steps .fail:before{content:"!";background:#c9382f}
+@keyframes spin{to{transform:rotate(1turn)}}
+#job .err{margin:18px 0 0;max-height:180px;overflow:auto}
+#job details{margin-top:16px;color:var(--mut);font-size:14px}#job summary{cursor:pointer}
+pre{margin:8px 0 0;padding:12px 14px;max-height:220px;overflow:auto;border-radius:10px;background:var(--sunk);color:var(--ink);font:12.5px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#hist{width:min(720px,calc(100vw - 32px))}#hist pre{max-height:55vh}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);max-width:min(560px,calc(100vw - 32px));padding:11px 20px;border:0;margin:0;inset-inline-end:auto;top:auto;border-radius:12px;background:#1b1730;color:#fff;box-shadow:0 10px 40px rgba(10,6,24,.4)}
+
+@media (max-width:760px){
+  .wrap{padding:0 16px}
+  header .label,header [data-act=scan]{display:none}header .btn{width:38px;padding:0}
+  header .wrap{gap:2px;flex-wrap:nowrap}.brand{gap:8px}.brand h1{font-size:16px;white-space:nowrap}
+  .acct{display:block;padding:0 12px;margin-right:2px;max-width:136px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acct:before{display:inline-block;margin-right:7px;vertical-align:1px}
+  .next{grid-template-columns:1fr;gap:20px;padding:16px;margin:18px 0 28px}
+  .next>.cover{width:min(210px,62vw);margin:0 auto}
+  .edit h2{font-size:21px}.edit .big{width:100%}
+  .row{grid-template-columns:44px minmax(0,1fr) auto;padding-left:12px}.grip,.row .hide{display:none}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(138px,1fr))}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}.steps .now:before{animation-duration:3s}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><i></i><h1>Reel Publisher</h1></div>
+  <button class="acct" id="acct" data-act="check" title="Check the access token">Checking account</button>
+  <button class="btn bare" data-act="sync" title="Find recent posts on Instagram and mark matching videos as posted"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4.5L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4.5L20 15m0 5v-5h-5"/></svg><span class="label">Sync Instagram</span></button>
+  <button class="btn bare" data-act="scan" title="Look for new files in the folder now"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 11v5m-2.5-2.5h5"/></svg><span class="label">Scan folder</span></button>
+  <button class="btn bare" data-act="history" title="What was posted and what failed"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="label">History</span></button>
+</div></header>
+
+<main class="wrap">
+  <div class="note" id="note" role="alert" hidden></div>
+  <section id="next" aria-label="Next Reel"></section>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <section id="list" role="tabpanel"></section>
 </main>
-<div class="modal" id="mvid"><div class="box"><video id="vid" controls></video><div style="text-align:right;margin-top:8px"><button onclick="closeVid()">Close</button></div></div></div>
-<div class="modal" id="mjob"><div class="box"><h3 id="jt" style="margin-top:0">Posting ...</h3><pre id="jlog"></pre><div style="text-align:right;margin-top:8px"><button id="jclose" onclick="closeJob()" disabled>Close</button></div></div></div>
-<div class="modal" id="mlog"><div class="box"><h3 style="margin-top:0">History</h3><pre id="logbox"></pre><div style="text-align:right"><button onclick="document.getElementById('mlog').classList.remove('show')">Close</button></div></div></div>
-<div id="toast"></div>
+
+<dialog id="ask"><form method="dialog"><h3></h3><p></p><input type="url" placeholder="https://www.instagram.com/reel/..." aria-label="Reel link"><div class="acts"><button class="btn" value="">Cancel</button><button class="btn main" value="ok"></button></div></form></dialog>
+<dialog id="view"><button class="btn icon" data-act="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><video controls playsinline></video></dialog>
+<dialog id="job"><h3></h3><p></p><ol class="steps"></ol><div class="err" hidden></div><details><summary>Details</summary><pre></pre></details><div class="acts"><a class="btn" target="_blank" rel="noopener" hidden>Open Reel</a><button class="btn main" data-act="close">Hide</button></div></dialog>
+<dialog id="hist"><h3>History</h3><pre></pre><div class="acts"><button class="btn" data-act="close">Close</button></div></dialog>
+<div id="toast" popover="manual" role="status"></div>
+
 <script>
-let S=null, dragBase=null, pollT=null;
-const $=id=>document.getElementById(id);
+const LIMIT=2200, TAGS=30, GUIDE='https://github.com/kishor10d/reel-publisher#set-up-instagram-access';
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const q=s=>esc(JSON.stringify(s)); // a file name as an argument inside onclick="..."
+const I={
+  dots:'<svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg>',
+  grip:'<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>'
+};
+let S=null, tab='queue', openCap=null, dragging=null, timer=null;
+
 async function api(path,body){
-  const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Admin':'1'},body:JSON.stringify(body)});
-  let j={};try{j=await r.json()}catch(e){}
-  if(!r.ok&&!j.error)j.error='HTTP '+r.status; return j;
+  try{
+    const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Admin':'1'},body:JSON.stringify(body)});
+    let j={};try{j=await r.json()}catch(e){}
+    if(!r.ok&&!j.error)j.error='HTTP '+r.status;
+    return j;
+  }catch(e){return {error:'The panel is not running. Start it again, then reload this page.'}}
 }
-function toast(m,ms=3500){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms)}
-async function load(){S=await api('/api/state');render();}
-function thumb(v,cls){const u=encodeURIComponent(v.base),c=`onclick="playVid(${q(v.base)})" title="Click to play"`;
-  if(!v.has_video)return `<div class="${cls}" title="Video file not found"></div>`;
-  return v.has_thumb?`<img src="/thumb/${u}" ${c}>`:`<video src="/video/${u}#t=1.5" preload="metadata" muted ${c}></video>`}
-function badge(v){return `<span class="badge b-${v.status}">${v.status}</span>`+(!v.has_video&&v.status!=='posted'?'<span class="badge b-failed">file missing</span>':'')}
+function toast(m,ms=4000){const t=$('#toast');t.textContent=m;if(t.matches(':popover-open'))t.hidePopover();t.showPopover();clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidePopover(),ms)}
+function ask({title,text='',ok,input=false}){
+  const d=$('#ask'),i=$('input',d);$('h3',d).textContent=title;$('p',d).textContent=text;$('.main',d).textContent=ok;i.hidden=!input;i.value='';d.returnValue='';d.showModal();
+  return new Promise(done=>d.addEventListener('close',()=>done(d.returnValue==='ok'?{link:i.value.trim()}:null),{once:true}));
+}
+
+/* ---------- view ---------- */
+const find=b=>S.videos.find(v=>v.base===b);
+const name=v=>(v.title||v.base).replace(/(\s*#[^\s#]+)+\s*$/,'')||v.base;
+const inQueue=v=>['waiting','failed','hold','posting'].includes(v.status);
+const order=()=>S.videos.filter(inQueue).map(v=>v.base);
+const when=s=>{const d=new Date((s||'').replace(' ','T'));return isNaN(d)?'':d.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})};
+function cover(v){
+  if(!v.has_video)return '<div class="cover gone">File<br>missing</div>';
+  const u=encodeURIComponent(v.base);
+  return `<button class="cover" data-act="play" data-b="${esc(v.base)}" aria-label="Play ${esc(name(v))}">${v.has_thumb?`<img src="/thumb/${u}" alt="" loading="lazy">`:`<video data-src="/video/${u}#t=1.5" preload="metadata" muted playsinline tabindex="-1"></video>`}<span class="play"></span></button>`;
+}
+const item=(act,b,label)=>`<button data-act="${act}" data-b="${esc(b)}">${label}</button>`;
+const menu=(v,items)=>`<details class="menu"><summary class="btn bare icon" aria-label="More actions for ${esc(name(v))}">${I.dots}</summary><div>${items.map(([a,l])=>item(a,v.base,l)).join('')}</div></details>`;
+const editor=v=>`<textarea data-cap="${esc(v.base)}" aria-label="Caption" placeholder="Write a caption" ${v.status==='posting'?'disabled':''}>${esc(v.caption)}</textarea><div class="count"></div>`;
+function count(t,saved){
+  const n=t.value.length,h=(t.value.match(/#[^\s#]+/g)||[]).length;
+  t.nextElementSibling.innerHTML=`<span class="${n>LIMIT?'over':''}">${n.toLocaleString()} / ${LIMIT.toLocaleString()} characters</span><span class="${h>TAGS?'over':''}">${h} hashtag${h===1?'':'s'}</span>${saved?'<span class="saved">Saved</span>':''}`;
+}
 function render(){
-  const c=S.counts,vs=S.videos;
-  $('chips').innerHTML=['waiting','failed','posted','hold','skipped'].map(k=>`<div class="chip"><b>${c[k]||0}</b>${k}</div>`).join('')+`<div class="chip"><b>${vs.length}</b>total</div>`;
-  const a=S.account; const ac=$('acct');
-  if(a.username){ac.textContent='@'+a.username+' ✓';ac.className='pill ok'}else if(a.error){ac.textContent='token problem';ac.className='pill bad';ac.title=a.error}else{ac.textContent='account: not checked';ac.className='pill'}
-  const nx=vs.find(v=>v.base===S.next);
-  $('next').innerHTML=nx?card(nx):`<div class="empty">Nothing waiting. Put an .mp4 and a .txt with the same name in <b>${esc(S.ready_dir)}</b></div>`;
-  const q=vs.filter(v=>['waiting','failed','hold'].includes(v.status)&&v.base!==S.next);
-  $('queue').innerHTML=q.length?q.map((v,i)=>rowq(v,i+2)).join(''):'<div class="empty">No more videos in the queue.</div>';
-  const p=vs.filter(v=>v.status==='posted').sort((x,y)=>(y.posted_at||'').localeCompare(x.posted_at||'')||y.pos-x.pos);
-  $('posted').innerHTML=p.length?p.map(rowp).join(''):'<div class="empty">None yet.</div>';
-  const s=vs.filter(v=>v.status==='skipped');
-  $('skipped').innerHTML=s.length?s.map(rowp).join(''):'<div class="empty">None.</div>';
-  document.querySelectorAll('.row[draggable]').forEach(el=>{
-    el.ondragstart=e=>{dragBase=el.dataset.b;el.classList.add('drag')};
-    el.ondragend=()=>{dragBase=null;el.classList.remove('drag');document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'))};
-    el.ondragover=e=>{e.preventDefault();el.classList.add('over')};
-    el.ondragleave=()=>el.classList.remove('over');
-    el.ondrop=e=>{e.preventDefault();dropOn(el.dataset.b)};
-  });
+  const vs=S.videos,a=S.account,ac=$('#acct');
+  ac.className='acct '+(a.username?'ok':a.error?'bad':'');ac.textContent=a.username?'@'+a.username:a.error?'Not connected':'Check account';
+  const covers=(a.covers||'').startsWith('covers problem')?a.covers.replace('covers problem','Cover images are not working'):'';
+  $('#note').hidden=!(a.error||covers);
+  $('#note').innerHTML=a.error?`${esc(a.error)} <a href="${GUIDE}" target="_blank" rel="noopener">Setup guide</a>`:esc(covers);
+
+  const nx=find(S.next);
+  $('#next').innerHTML=nx?`<div class="next">${cover(nx)}<div class="edit">
+    <div class="lead">${nx.status==='failed'?'Posting failed, ready to try again':'Next to post'}</div>
+    <h2>${esc(name(nx))}</h2><div class="file">${esc(nx.base)}.mp4</div>
+    ${nx.error?`<div class="err">${esc(nx.error)}</div>`:''}${editor(nx)}
+    <div class="acts"><button class="btn main big" data-act="post" data-b="${esc(nx.base)}">Post to Instagram</button>
+      <button class="btn bare" data-act="hold" data-b="${esc(nx.base)}">Hold</button><button class="btn bare" data-act="skip" data-b="${esc(nx.base)}">Skip</button>
+      ${menu(nx,[['mark','Mark as posted'],['upto','Mark this and earlier as posted']])}</div></div></div>`
+  :`<div class="blank"><h2>${vs.length?'You’re all caught up':'Add your first Reel'}</h2><p>Put a video and a text file with the same name, such as <code>my-video.mp4</code> and <code>my-video.txt</code>, into</p><p><code>${esc(S.ready_dir)}</code></p><p>They show up here within a few seconds.</p></div>`;
+
+  const sets={queue:vs.filter(v=>inQueue(v)&&v.base!==S.next),
+    posted:vs.filter(v=>v.status==='posted').sort((x,y)=>(y.posted_at||'').localeCompare(x.posted_at||'')||y.pos-x.pos),
+    skipped:vs.filter(v=>v.status==='skipped')};
+  $('#tabs').innerHTML=[['queue','Up next'],['posted','Posted'],['skipped','Skipped']].map(([k,l])=>`<button role="tab" aria-selected="${tab===k}" data-act="tab" data-b="${k}">${l}<span>${sets[k].length}</span></button>`).join('');
+  $('#tabs').hidden=$('#list').hidden=!vs.length;
+  const L=sets[tab];
+  $('#list').innerHTML=!L.length?`<div class="none">${{queue:'Nothing else is waiting.',posted:'Reels you post will appear here.',skipped:'No skipped videos.'}[tab]}</div>`
+    :tab==='posted'?`<div class="grid">${L.map(cardPosted).join('')}</div>`:L.map(tab==='queue'?rowQueue:rowSkipped).join('');
+  $$('textarea[data-cap]').forEach(t=>count(t));
+  $$('video[data-src]').forEach(v=>lazy.observe(v));
 }
-function card(v){return `<div class="card next"><div class="th">${thumb(v,'noth')}</div><div class="body">
- <div class="title">${esc(v.title||v.base)} ${badge(v)}</div><div class="meta">${esc(v.base)}.mp4</div>
- <textarea id="cap_${esc(v.base)}" onblur="saveCap(${q(v.base)})">${esc(v.caption)}</textarea>
- ${v.error?`<div class="err">${esc(v.error)}</div>`:''}
- <div class="acts"><button class="primary" onclick="post(${q(v.base)})">▶ Post to Instagram</button>
- <button onclick="setSt(${q(v.base)},'hold')">Hold</button><button onclick="setSt(${q(v.base)},'skipped')">Skip</button>
- <button onclick="markPosted(${q(v.base)})">Mark as posted</button>
- <button onclick="markUpto(${q(v.base)})" title="Marks this video and every earlier one as already posted">Mark this &amp; earlier as posted</button></div></div></div>`}
-function rowq(v,n){return `<div class="row" draggable="true" data-b="${esc(v.base)}"><span class="handle">⠿</span><span class="num">${n}</span>${thumb(v,'noimg')}
- <div class="info"><div class="title">${esc(v.title||v.base)} ${badge(v)}</div><div class="meta" style="margin:0">${esc(v.base)}${v.error?' · '+esc(v.error.slice(0,90)):''}</div>
- <details><summary>caption</summary><textarea id="cap_${esc(v.base)}" onblur="saveCap(${q(v.base)})">${esc(v.caption)}</textarea></details></div>
- <button class="sm" onclick="toTop(${q(v.base)})">To top</button>
- <button class="sm" onclick="post(${q(v.base)})">Post</button>
- ${v.status==='hold'?`<button class="sm" onclick="setSt(${q(v.base)},'waiting')">Unhold</button>`:`<button class="sm" onclick="setSt(${q(v.base)},'hold')">Hold</button>`}
- <button class="sm" onclick="setSt(${q(v.base)},'skipped')">Skip</button>
- <button class="sm" onclick="markUpto(${q(v.base)})" title="Marks this and every earlier video as already posted">Posted up to here</button></div>`}
-function rowp(v){return `<div class="row">${thumb(v,'noimg')}
- <div class="info"><div class="title">${esc(v.title||v.base)} ${badge(v)}</div>
- <div class="meta" style="margin:0">${esc(v.base)} ${v.posted_at?'· '+esc(v.posted_at):''} ${v.note?'· '+esc(v.note):''} ${v.link?`· <a href="${esc(v.link)}" target="_blank">open reel</a>`:''}</div></div>
- <button class="sm" onclick="setSt(${q(v.base)},'waiting')">Back to queue</button>
- ${v.status==='posted'?`<button class="sm" onclick="repost(${q(v.base)})">Re-post</button>`:''}</div>`}
-async function saveCap(b){const t=$('cap_'+b);if(t)await api('/api/caption',{base:b,caption:t.value})}
-async function setSt(b,st){const r=await api('/api/status',{base:b,status:st});await load();if(r.error)toast(r.error)}
-async function markPosted(b){const l=prompt('Reel link (optional):','');if(l===null)return;await api('/api/status',{base:b,status:'posted',link:l});await load();toast('Marked as posted')}
-async function markUpto(b){if(!confirm('Mark THIS video and ALL earlier videos in the queue as already posted?\nUse this for videos you posted before the panel existed.'))return;const r=await api('/api/mark_upto',{base:b});await load();toast(r.marked+' videos marked as posted')}
-async function toTop(b){const ord=S.videos.filter(v=>['waiting','failed','hold'].includes(v.status)).map(v=>v.base).filter(x=>x!==b);ord.unshift(b);await api('/api/reorder',{order:ord});await load()}
-async function dropOn(target){const from=dragBase;if(!from||from===target)return;const ord=S.videos.filter(v=>['waiting','failed','hold'].includes(v.status)).map(v=>v.base);
-  const f=ord.indexOf(from);ord.splice(f,1);ord.splice(ord.indexOf(target),0,from);await api('/api/reorder',{order:ord});await load()}
-function playVid(b){$('vid').src='/video/'+encodeURIComponent(b);$('mvid').classList.add('show');$('vid').play().catch(()=>{})}
-function closeVid(){$('vid').pause();$('vid').removeAttribute('src');$('mvid').classList.remove('show')}
-async function post(b,force){
-  const v=S.videos.find(x=>x.base===b);
-  if(!confirm('Post this video to Instagram now?\n\n'+(v.title||b)))return;
-  await saveCap(b);const t=$('cap_'+b);
-  const r=await api('/api/post',{base:b,caption:t?t.value:undefined});
-  if(r.error){toast(r.error);return}
-  $('mjob').classList.add('show');$('jclose').disabled=true;$('jt').textContent='Posting ...';poll();
+const lazy=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.src=e.target.dataset.src;lazy.unobserve(e.target)}}),{rootMargin:'300px'});
+function tags(v){return (!v.has_video?'<span class="tag missing">File missing</span>':'')+({failed:'<span class="tag failed">Failed</span>',hold:'<span class="tag hold">On hold</span>',posting:'<span class="tag posting">Posting</span>'}[v.status]||'')}
+function rowQueue(v){
+  const open=openCap===v.base,busy=v.status==='posting';
+  return `<div class="row" draggable="${!open}" data-row="${esc(v.base)}"><span class="grip" title="Drag to reorder">${I.grip}</span>${cover(v)}
+   <div><div class="t">${esc(name(v))}</div><div class="file">${tags(v)}${esc(v.error?v.error.slice(0,110):v.base)}</div></div>
+   ${busy?'<div></div>':`<div class="acts"><button class="btn bare hide" data-act="cap" data-b="${esc(v.base)}" aria-expanded="${open}">${open?'Done':'Caption'}</button>
+    ${v.status==='hold'?`<button class="btn hide" data-act="wait" data-b="${esc(v.base)}">Resume</button>`:`<button class="btn hide" data-act="post" data-b="${esc(v.base)}" ${v.has_video?'':'disabled'}>Post now</button>`}
+    ${menu(v,[['cap',open?'Close caption':'Edit caption'],['post','Post now'],['top','Move to top'],['up','Move up'],['down','Move down'],v.status==='hold'?['wait','Resume']:['hold','Hold'],['skip','Skip'],['mark','Mark as posted'],['upto','Mark this and earlier as posted']])}</div>`}
+   ${open?`<div class="capbox">${editor(v)}</div>`:''}</div>`;
 }
-async function repost(b){if(!confirm('This video is already posted. Delete the old reel on Instagram first if you do not want a duplicate. Continue?'))return;await api('/api/status',{base:b,status:'waiting'});await load();toast('Moved back to the queue; press Post.')}
-function poll(){clearInterval(pollT);pollT=setInterval(async()=>{const j=await api('/api/job');$('jlog').textContent=(j.steps||[]).join('\n');
-  if(j.done){clearInterval(pollT);$('jclose').disabled=false;$('jt').textContent=j.ok?'✅ Posted':'❌ Failed';if(j.ok&&j.link)$('jlog').textContent+='\n'+j.link;load()}},1500)}
-function closeJob(){$('mjob').classList.remove('show');load()}
-async function checkToken(){toast('Checking ...');const r=await api('/api/check',{});await load();toast(r.username?'Token OK: @'+r.username+(r.covers?' · '+r.covers:''):'Problem: '+r.error,7000)}
-async function scanDir(){const r=await api('/api/scan',{});await load();toast(r.added+' new videos added')}
-async function syncIG(){toast('Asking Instagram ...');const r=await api('/api/sync_instagram',{});await load();toast(r.error?r.error:`Checked ${r.checked} recent posts, ${r.found.length} matched and marked as posted`,6000)}
-async function showLog(){const l=await api('/api/log');$('logbox').textContent=l.map(x=>x.t+'  '+x.base+'  '+x.msg).join('\n')||'(empty)';$('mlog').classList.add('show')}
-// pick up files dropped into the folder: when the page opens, when you come back to it, and every 15 seconds
-async function autoScan(){const busy=/TEXTAREA|INPUT/.test(document.activeElement.tagName)||dragBase||document.querySelector('.modal.show,details[open]');
-  if(busy||document.hidden)return;const r=await api('/api/scan',{});if(r.added){await load();toast(r.added+' new or updated')}}
-api('/api/scan',{}).then(load);addEventListener('focus',autoScan);setInterval(autoScan,15000);
-</script></body></html>
+const rowSkipped=v=>`<div class="row flat">${cover(v)}<div><div class="t">${esc(name(v))}</div><div class="file">${tags(v)}${esc(v.base)}</div></div><div class="acts"><button class="btn" data-act="wait" data-b="${esc(v.base)}">Back to queue</button></div></div>`;
+const cardPosted=v=>`<article class="post">${cover(v)}<div class="foot"><div><div class="t">${esc(name(v))}</div><div class="file">${when(v.posted_at)||'Posted earlier'}${v.link?` · <a href="${esc(v.link)}" target="_blank" rel="noopener">Open</a>`:''}</div></div>${menu(v,[['again','Post again']])}</div></article>`;
+
+// redrawing replaces the text boxes, so save unsaved captions first
+const flush=()=>Promise.all($$('textarea[data-cap]').map(save));
+async function load(){if(S)await flush();const s=await api('/api/state');if(s.error)return toast(s.error,8000);S=s;render()}
+
+/* ---------- actions ---------- */
+async function save(t){const b=t.dataset.cap,v=find(b);if(!v||v.caption===t.value)return;const r=await api('/api/caption',{base:b,caption:t.value});if(r.error)return toast(r.error);v.caption=t.value;if(t.isConnected)count(t,true)}
+async function status(b,st,extra={}){const r=await api('/api/status',{base:b,status:st,...extra});await load();if(r.error)toast(r.error)}
+async function move(b,to){const o=order(),i=o.indexOf(b);o.splice(i,1);o.splice(Math.max(0,to(i,o.length)),0,b);await api('/api/reorder',{order:o});await load()}
+const act={
+  async tab(b){await flush();tab=b;openCap=null;render();$(`#tabs [data-b="${b}"]`).focus()},
+  async cap(b){await flush();openCap=openCap===b?null:b;render();if(openCap)$('.capbox textarea')?.focus()},
+  play(b){const d=$('#view'),v=$('video',d);v.src='/video/'+encodeURIComponent(b);d.showModal();v.play().catch(()=>{})},
+  close(_,el){el.closest('dialog').close()},
+  hold:b=>status(b,'hold'), skip:b=>status(b,'skipped'), wait:b=>status(b,'waiting'),
+  top:b=>move(b,()=>0), up:b=>move(b,i=>i-1), down:b=>move(b,i=>i+1),
+  async mark(b){const r=await ask({title:'Mark as posted?',text:'Nothing is sent to Instagram. You can add the link to the Reel if you have it.',ok:'Mark as posted',input:true});if(r){await status(b,'posted',{link:r.link});toast('Marked as posted')}},
+  async upto(b){if(!await ask({title:'Mark this and all earlier videos as posted?',text:'Use this for videos you posted before you started using the panel. Nothing is sent to Instagram.',ok:'Mark as posted'}))return;const r=await api('/api/mark_upto',{base:b});await load();toast(r.error||r.marked+' videos marked as posted')},
+  async again(b){if(!await ask({title:'Post this video again?',text:'It is already posted. Delete the old Reel on Instagram first if you do not want it twice.\n\nThe video moves back to the queue; nothing is posted yet.',ok:'Move to queue'}))return;tab='queue';await status(b,'waiting');toast('Moved back to the queue')},
+  async post(b){
+    const v=find(b),t=$$('textarea[data-cap]').find(x=>x.dataset.cap===b),caption=t?t.value:v.caption;
+    if(t)await save(t);
+    if(caption.length>LIMIT)return toast(`The caption is too long. Instagram allows ${LIMIT.toLocaleString()} characters.`);
+    if(!await ask({title:'Post this Reel now?',text:name(v)+(caption.trim()?'':'\n\nThis Reel has no caption.')+(S.account.username?'\n\nIt goes live on @'+S.account.username+'.':'\n\nIt goes live on your Instagram account.'),ok:'Post to Instagram'}))return;
+    const r=await api('/api/post',{base:b,caption});
+    if(r.error){await load();return toast(r.error)}
+    watch();
+  },
+  async check(){$('#acct').textContent='Checking';const r=await api('/api/check',{});await load();toast(r.username?`Connected to @${r.username}${r.covers?' · '+r.covers:''}`:r.error,6000)},
+  async scan(){const r=await api('/api/scan',{});await load();toast(r.error||(r.added?`${r.added} new or updated`:'No new videos'))},
+  async sync(){toast('Looking at your recent posts');const r=await api('/api/sync_instagram',{});await load();toast(r.error||`Checked ${r.checked} recent posts, marked ${r.found.length} as posted`,6000)},
+  async history(){const l=await api('/api/log');$('#hist pre').textContent=l.error||l.map(x=>`${x.t}  ${x.base}\n    ${x.msg}`).join('\n')||'Nothing yet';$('#hist').showModal()}
+};
+
+/* ---------- posting progress ---------- */
+const STEPS=['Prepare','Upload video','Instagram processes the video','Publish'];
+function drawJob(j){
+  const d=$('#job'),steps=j.steps||[],last=steps.map(s=>/^1\/4/.test(s)).lastIndexOf(true); // a retry starts again at step 1
+  const n=Math.max(1,...steps.slice(Math.max(0,last)).map(s=>+(s.match(/^(\d)\/4/)||[])[1]||0));
+  $('h3',d).textContent=!j.done?'Posting your Reel':j.ok?'Your Reel is live':'The Reel was not posted';
+  $('p',d).textContent=!j.done?'This usually takes a minute or two. Keep the panel running.':'';
+  $('.steps',d).innerHTML=STEPS.map((s,i)=>`<li class="${j.ok||i<n-1?'done':i===n-1?(j.done?'fail':'now'):''}">${s}</li>`).join('');
+  $('.err',d).hidden=!(j.done&&!j.ok);$('.err',d).textContent=j.error||'';
+  $('pre',d).textContent=steps.join('\n');
+  const a=$('a',d);a.hidden=!(j.ok&&j.link);if(j.link)a.href=j.link;
+  $('[data-act=close]',d).textContent=j.done?'Done':'Hide';
+}
+async function watch(){
+  drawJob({steps:[]});$('#job details').open=false;if(!$('#job').open)$('#job').showModal();load();
+  clearInterval(timer);timer=setInterval(async()=>{const j=await api('/api/job');if(!j.steps)return;drawJob(j);
+    if(j.done){clearInterval(timer);if(!$('#job').open)toast(j.ok?'Your Reel is live':'The Reel was not posted',7000);load()}},1200);
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]'),m=e.target.closest('.menu');
+  $$('.menu[open]').forEach(x=>{if(x!==m||el)x.open=false});
+  if(el&&!el.disabled)act[el.dataset.act](el.dataset.b,el);
+  else if(e.target.tagName==='DIALOG'&&e.target.id!=='ask')e.target.close();
+});
+document.addEventListener('toggle',e=>{const m=e.target;if(!m.classList?.contains('menu')||!m.open)return;m.classList.remove('upward');
+  const b=$('div',m).getBoundingClientRect(),up=m.getBoundingClientRect().top-b.height;if(b.bottom>innerHeight&&up>70)m.classList.add('upward')},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$$('.menu[open]').forEach(x=>{x.open=false;$('summary',x).focus()})});
+document.addEventListener('input',e=>{if(e.target.dataset.cap)count(e.target)});
+document.addEventListener('focusout',e=>{if(e.target.dataset?.cap)save(e.target)});
+$('#view').addEventListener('close',()=>{const v=$('#view video');v.pause();v.removeAttribute('src');v.load()});
+const list=$('#list'),clear=()=>$$('.before,.after').forEach(x=>x.classList.remove('before','after'));
+list.addEventListener('dragstart',e=>{const r=e.target.closest?.('.row');if(!r||!r.dataset.row)return;dragging=r.dataset.row;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','');r.classList.add('drag')});
+list.addEventListener('dragover',e=>{const r=e.target.closest('.row');if(!dragging||!r)return;e.preventDefault();clear();const b=r.getBoundingClientRect();r.classList.add(e.clientY<b.top+b.height/2?'before':'after')});
+list.addEventListener('drop',e=>{const r=e.target.closest('.row');if(!dragging||!r)return;e.preventDefault();const b=dragging,to=r.dataset.row,after=r.classList.contains('after');if(b===to)return;
+  const o=order().filter(x=>x!==b);o.splice(o.indexOf(to)+(after?1:0),0,b);api('/api/reorder',{order:o}).then(load)});
+list.addEventListener('dragend',()=>{dragging=null;clear();$$('.drag').forEach(x=>x.classList.remove('drag'))});
+
+/* files dropped into the folder show up by themselves, but never while you are in the middle of something */
+async function autoScan(){
+  if(document.hidden||dragging||/TEXTAREA|INPUT/.test(document.activeElement.tagName)||$('dialog[open],.menu[open]'))return;
+  const r=await api('/api/scan',{});if(r.added){await load();toast(r.added+' new or updated')}
+}
+(async()=>{
+  await api('/api/scan',{});await load();if(!S)return;
+  const j=await api('/api/job');if(j.done===false)watch();
+  if(!S.account.checked){const r=await api('/api/check',{});if(r.checked){S.account=r;await flush();if(!$('.menu[open],dialog[open]')&&document.activeElement.tagName!=='TEXTAREA')render()}}
+  addEventListener('focus',autoScan);setInterval(autoScan,15000);
+})();
+</script>
+</body>
+</html>
