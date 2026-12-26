@@ -2,7 +2,7 @@
 
 Post videos from a folder to Instagram as Reels. Drop an `.mp4` and a `.txt` into `ready/`, open the panel, press **Post**.
 
-- Runs on your own computer; your token stays there and is only sent to Meta's servers
+- Runs on your own computer; your Instagram token stays there and is only sent to Meta's servers
 - Needs only Python 3.8 or newer: nothing else to install
 - Keeps a queue in SQLite, so the panel and the command line never post the same video twice
 - Edit captions, reorder, hold or skip videos before posting
@@ -40,7 +40,7 @@ The caption is then the title (up to the first ` - `) followed by the descriptio
 
 The `.txt` is read once, when the video joins the queue. After that, edit the caption in the panel.
 
-Optional: `my-video.jpg` is shown as the preview in the panel. It is not sent to Instagram.
+Optional: `my-video.jpg` (or `my-video_thumb_vertical.jpg`) is shown as the preview in the panel. It becomes the Reel's cover only if you set up [cover images](#cover-images-optional).
 
 ## Get an access token
 
@@ -59,6 +59,25 @@ For an Instagram Login token: in your app's dashboard open **Instagram > API set
 
 Keep `instagram_settings.json` private: anyone with the token can post to your account. Git ignores it.
 
+## Cover images (optional)
+
+By default the cover is a frame of the video. To use your own image, Instagram needs a public link to it, so the panel can upload it to a GitHub repository first. Skip this section and everything works without it.
+
+1. Create a **public** GitHub repository just for covers, for example `reel-covers`, with a README so that it is not empty.
+2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Only select repositories** and pick that one, then set the **Contents** permission to **Read and write**.
+3. Add this to `instagram_settings.json`:
+   ```json
+   "github_covers": {
+     "repo": "your-name/reel-covers",
+     "token": "github_pat_..."
+   }
+   ```
+4. Press **Check token** in the panel; it also checks the repository.
+
+Put a JPEG next to the video: `my-video_thumb_vertical.jpg` or `my-video.jpg`, vertical 9:16 (1080 x 1920 works well), up to 8 MB. If there is no image, or anything goes wrong with it, the Reel is posted with a video frame as before and the log says why.
+
+Uploaded covers are public and stay in the repository. You can delete them once the Reel is live, but they remain in its Git history.
+
 ## Settings
 
 `instagram_settings.json`:
@@ -69,6 +88,7 @@ Keep `instagram_settings.json` private: anyone with the token can post to your a
 | `ig_user_id` | Your Instagram account ID |
 | `thumb_offset_ms` | Which moment of the video becomes the cover; default `1500` (1.5 seconds) |
 | `ready_dir` | Use another folder instead of `ready/`, for example `"D:/videos/ready"` |
+| `github_covers` | Optional, see [cover images](#cover-images-optional) |
 | `api_version` | Graph API version; default `v23.0` |
 
 To use another port, set the environment variable `PANEL_PORT`.

@@ -2,14 +2,14 @@
 """Reel Publisher: a local web panel that posts the videos in ready/ to Instagram as Reels.
 Run start.bat (Windows), ./start.sh (macOS/Linux) or: python server.py"""
 import http.server, json, os, re, socketserver, sys, threading, time, urllib.parse, webbrowser
-import instagram, library
+import covers, instagram, library
 from instagram import IGError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("PANEL_PORT", "8000"))
 POST_LOCK = threading.Lock()
 JOB = {"base": "", "steps": [], "done": True, "ok": False, "error": "", "link": ""}
-ACCOUNT = {"username": "", "error": "", "checked": ""}
+ACCOUNT = {"username": "", "error": "", "checked": "", "covers": ""}
 
 
 def do_post(base, caption):
@@ -184,9 +184,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return 200, {"ok": True}
         if p == "/api/check":
             try:
-                ACCOUNT.update(username=instagram.Account().info().get("username", "?"), error="")
+                acc = instagram.Account()
+                ACCOUNT.update(username=acc.info().get("username", "?"), error="", covers=covers.check(acc.cfg))
             except IGError as e:
-                ACCOUNT.update(username="", error=str(e))
+                ACCOUNT.update(username="", error=str(e), covers="")
             ACCOUNT["checked"] = time.strftime("%H:%M")
             return 200, ACCOUNT
         if p == "/api/sync_instagram":

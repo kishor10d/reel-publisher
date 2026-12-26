@@ -1,7 +1,7 @@
 """The video queue: files in ready/ plus their status in data/queue.db. Shared by the panel and post.py."""
 import os, re, sqlite3, time
 from contextlib import contextmanager
-import instagram
+import covers, instagram
 from instagram import IGError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -193,7 +193,8 @@ def post_claimed(base, caption, progress=lambda s: None):
         if not f:
             raise IGError("Video file not found in the ready folder: %s.mp4" % base)
         acc = instagram.Account()
-        mid, link = acc.publish_reel(f["mp4"], caption, progress)
+        cover = covers.cover_url(acc.cfg, f["thumb"], progress)
+        mid, link = acc.publish_reel(f["mp4"], caption, progress, cover)
     except Exception as e:
         msg = str(e) if isinstance(e, IGError) else "Unexpected error: %r" % e
         update(base, status="failed", error=msg)

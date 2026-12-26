@@ -135,7 +135,7 @@ async function repost(b){if(!confirm('This video is already posted. Delete the o
 function poll(){clearInterval(pollT);pollT=setInterval(async()=>{const j=await api('/api/job');$('jlog').textContent=(j.steps||[]).join('\n');
   if(j.done){clearInterval(pollT);$('jclose').disabled=false;$('jt').textContent=j.ok?'✅ Posted':'❌ Failed';if(j.ok&&j.link)$('jlog').textContent+='\n'+j.link;load()}},1500)}
 function closeJob(){$('mjob').classList.remove('show');load()}
-async function checkToken(){toast('Checking ...');const r=await api('/api/check',{});await load();toast(r.username?'Token OK: @'+r.username:'Problem: '+r.error,7000)}
+async function checkToken(){toast('Checking ...');const r=await api('/api/check',{});await load();toast(r.username?'Token OK: @'+r.username+(r.covers?' · '+r.covers:''):'Problem: '+r.error,7000)}
 async function scanDir(){const r=await api('/api/scan',{});await load();toast(r.added+' new videos added')}
 async function syncIG(){toast('Asking Instagram ...');const r=await api('/api/sync_instagram',{});await load();toast(r.error?r.error:`Checked ${r.checked} recent posts, ${r.found.length} matched and marked as posted`,6000)}
 async function showLog(){const l=await api('/api/log');$('logbox').textContent=l.map(x=>x.t+'  '+x.base+'  '+x.msg).join('\n')||'(empty)';$('mlog').classList.add('show')}

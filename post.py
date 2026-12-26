@@ -9,7 +9,7 @@
   python post.py --check          test the access token, post nothing
 """
 import argparse, sys
-import instagram, library
+import covers, instagram, library
 from instagram import IGError
 
 
@@ -20,7 +20,10 @@ def main():
         ap.add_argument(f, action="store_true")
     a = ap.parse_args()
     if a.check:
-        print("Token OK: @%s" % instagram.Account().info().get("username", "?"))
+        acc = instagram.Account()
+        print("Token OK: @%s" % acc.info().get("username", "?"))
+        if covers.configured(acc.cfg):
+            print(covers.check(acc.cfg))
         return
     library.init()
     library.scan()

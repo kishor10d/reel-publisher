@@ -80,12 +80,25 @@ class Account:
     def recent_media(self, limit=100):
         return self.get("/%s/media" % self.uid, fields="id,caption,permalink,timestamp", limit=limit).get("data", [])
 
-    def publish_reel(self, mp4, caption, progress=lambda s: None):
+    def publish_reel(self, mp4, caption, progress=lambda s: None, cover_url=""):
+        try:
+            cid = self._prepare(mp4, caption, progress, cover_url)
+        except IGError as e:
+            if not cover_url:
+                raise
+            progress("Failed with the cover image: %s\nNothing was published. Trying again with a video frame as the cover ..." % e)
+            cid = self._prepare(mp4, caption, progress)
+        return self._publish(cid, progress)
+
+    def _prepare(self, mp4, caption, progress, cover_url=""):
+        """Upload the video and wait until it is ready. Publishes nothing."""
         size = os.path.getsize(mp4)
         progress("1/4 Creating upload container ...")
-        c = call("POST", self.base + "/%s/media" % self.uid, {
-            "media_type": "REELS", "upload_type": "resumable", "caption": caption,
-            "thumb_offset": int(self.cfg.get("thumb_offset_ms", 1500)), "access_token": self.token})
+        params = {"media_type": "REELS", "upload_type": "resumable", "caption": caption,
+                  "thumb_offset": int(self.cfg.get("thumb_offset_ms", 1500)), "access_token": self.token}
+        if cover_url:
+            params["cover_url"] = cover_url      # Instagram then ignores thumb_offset
+        c = call("POST", self.base + "/%s/media" % self.uid, params)
         cid = c.get("id")
         if not cid:
             raise IGError("No container id returned: %s" % c)
@@ -104,12 +117,13 @@ class Account:
             code = s.get("status_code")
             progress("    status: %s" % code)
             if code == "FINISHED":
-                break
+                return cid
             if code in ("ERROR", "EXPIRED"):
                 raise IGError("Instagram could not process the video: %s" % s)
             time.sleep(5)
-        else:
-            raise IGError("Timed out waiting for processing. Nothing was published; try again later.")
+        raise IGError("Timed out waiting for processing. Nothing was published; try again later.")
+
+    def _publish(self, cid, progress):
         progress("4/4 Publishing ...")
         try:
             p = call("POST", self.base + "/%s/media_publish" % self.uid, {"creation_id": cid, "access_token": self.token})
