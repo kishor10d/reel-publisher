@@ -76,7 +76,7 @@ By default the cover is a frame of the video. To use your own image, Instagram n
 
 Put a JPEG next to the video: `my-video_thumb_vertical.jpg` or `my-video.jpg`, vertical 9:16 (1080 x 1920 works well), up to 8 MB. If there is no image, or anything goes wrong with it, the Reel is posted with a video frame as before and the log says why.
 
-Uploaded covers are public and stay in the repository. You can delete them once the Reel is live, but they remain in its Git history.
+Uploaded covers are public and stay in the repository. You can delete them once the Reel is live, but they remain in its Git history. Uploads are recorded under GitHub's no-reply address for the repository owner, never your real email.
 
 ## Settings
 

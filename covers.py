@@ -44,7 +44,7 @@ class GitHubCovers:
         return code, out if isinstance(out, dict) else {}
 
     def check(self):
-        """Raise CoverError if the repository cannot be used."""
+        """Return the repository's details, or raise CoverError if it cannot be used."""
         code, r = self._api("GET", "")
         if code == 401:
             raise CoverError("GitHub did not accept the token (wrong or expired)")
@@ -52,6 +52,7 @@ class GitHubCovers:
             raise CoverError("GitHub cannot open %s with this token (HTTP %s)" % (self.repo, code))
         if r.get("private"):
             raise CoverError("%s is private; Instagram can only read covers from a public repository" % self.repo)
+        return r
 
     def upload(self, path):
         """Upload a JPEG and return a public link to it."""
@@ -61,13 +62,17 @@ class GitHubCovers:
             blob = f.read()
         if blob[:3] != b"\xff\xd8\xff":
             raise CoverError("the image is not a JPEG")
-        self.check()
+        owner = self.check().get("owner") or {}
+        # Name an author ourselves: otherwise GitHub may put the account's real email address in the public history.
+        email = "%s+%s@users.noreply.github.com" % (owner["id"], owner["login"]) if owner.get("id") and owner.get("login") else "reel-publisher@example.invalid"
+        who = {"name": "Reel Publisher", "email": email}
         name = "/contents/covers/%s.jpg" % hashlib.sha256(blob).hexdigest()[:20]     # same image, same link
         code, r = self._api("GET", name)
         if code == 200:
             url = r.get("download_url")
         else:
-            code, r = self._api("PUT", name, {"message": "Add cover", "content": base64.b64encode(blob).decode()})
+            code, r = self._api("PUT", name, {"message": "Add cover", "content": base64.b64encode(blob).decode(),
+                                              "author": who, "committer": who})
             if code in (403, 404):
                 raise CoverError('GitHub refused the upload; the token needs "Contents: Read and write" on %s' % self.repo)
             if code not in (200, 201):
