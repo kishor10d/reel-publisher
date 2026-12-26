@@ -1,47 +1,85 @@
 #!/usr/bin/env python3
-"""Reel Publisher: a local web panel that posts the videos in ready/ to Instagram as Reels.
+"""Reel Publisher: a local web panel that posts the videos in ready/ to Instagram and YouTube.
 Run start.bat (Windows), ./start.sh (macOS/Linux) or: python server.py"""
 import http.server, json, os, re, socketserver, sys, threading, time, urllib.parse, webbrowser
-import covers, instagram, library
+import covers, instagram, library, youtube
 from instagram import IGError
+from youtube import YTError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("PANEL_PORT", "8000"))
 POST_LOCK = threading.Lock()
-JOB = {"base": "", "steps": [], "done": True, "ok": False, "error": "", "link": ""}
+JOB = {"base": "", "platform": "", "n": 0, "total": 0, "steps": [], "results": [], "done": True, "ok": False, "stop": False, "error": "", "link": ""}
 ACCOUNT = {"username": "", "error": "", "checked": "", "covers": ""}
+YOUTUBE = {"channel": "", "error": "", "checked": ""}
+TABLES = {"instagram": "videos", "youtube": "youtube"}
 
 
-def do_post(base, caption):
-    say = JOB["steps"].append
+def run_tasks(tasks):
+    """Post one video after another. After a failure, the remaining videos for that platform are left in the queue."""
+    broken = set()
     try:
-        _, link = library.post_claimed(base, caption, say)
-        JOB.update(ok=True, link=link)
-        say("DONE. Posted as a Reel.")
-    except IGError as e:
-        JOB.update(ok=False, error=str(e))
-        say("FAILED: " + str(e))
+        for n, t in enumerate(tasks, 1):
+            base, platform = t["base"], t["platform"]
+            if JOB["stop"] or platform in broken:
+                continue
+            if n > 1:                                 # it may have been held or skipped in the meantime
+                if library.one(base, TABLES[platform])["status"] not in ("waiting", "failed") or not library.claim(base, TABLES[platform]):
+                    continue
+            steps = ["Starting ..."]
+            JOB.update(base=base, platform=platform, n=n, steps=steps)
+            ok, error, link = True, "", ""
+            try:
+                if platform == "youtube":
+                    _, link = library.yt_post_claimed(base, t["privacy"], t["publish_at"], steps.append)
+                else:
+                    _, link = library.post_claimed(base, library.one(base)["caption"], steps.append)
+                steps.append("DONE.")
+            except (IGError, YTError) as e:
+                ok, error = False, str(e)
+                broken.add(platform)
+                steps.append("FAILED: " + error)
+            JOB["results"].append({"base": base, "platform": platform, "ok": ok, "error": error, "link": link, "publish_at": t.get("publish_at", "")})
     finally:
+        res = JOB["results"]
+        bad = next((r for r in res if not r["ok"]), None)
+        JOB.update(ok=bool(res) and not bad, error=bad["error"] if bad else "", link=res[-1]["link"] if res else "")
         JOB["done"] = True
         POST_LOCK.release()
 
 
-def start_post(base, caption):
-    v = library.one(base)
-    if not v:
-        return 404, {"error": "unknown video"}
+def start_tasks(tasks):
+    """Check the whole list, reserve the first video, then post in the background."""
+    if not tasks:
+        return 400, {"error": "nothing to post"}
+    for t in tasks:
+        if t["platform"] not in TABLES:
+            return 400, {"error": "unknown platform"}
+        v = library.one(t["base"], TABLES[t["platform"]])
+        if not v:
+            return 404, {"error": "unknown video"}
+        if t["platform"] == "youtube":
+            t["privacy"], t["publish_at"] = t.get("privacy"), t.get("publish_at") or ""
+            if t["privacy"] not in ("public", "unlisted", "private"):
+                return 400, {"error": "choose who can see the video"}
+            if library.yt_problem(v):
+                return 200, {"error": "%s: %s" % (v["title"] or t["base"], library.yt_problem(v))}
+            if t["publish_at"]:
+                when = library.parse_time(t["publish_at"])
+                if not when:
+                    return 400, {"error": "bad publishing time"}
+                t["publish_at"] = library.utc(when)
+    if any(t["platform"] == "youtube" for t in tasks) and not youtube.connected():
+        return 200, {"error": "Sign in to YouTube first."}
     if not POST_LOCK.acquire(blocking=False):
         return 409, {"error": "another post is running"}
     try:
-        if not library.claim(base):
+        if not library.claim(tasks[0]["base"], TABLES[tasks[0]["platform"]]):
             POST_LOCK.release()
             return 409, {"error": "already posted, or being posted right now"}
-        if caption is None:
-            caption = v["caption"]
-        else:
-            library.update(base, caption=caption)
-        JOB.update(base=base, steps=["Starting ..."], done=False, ok=False, error="", link="")
-        threading.Thread(target=do_post, args=(base, caption), daemon=True).start()
+        JOB.update(base=tasks[0]["base"], platform=tasks[0]["platform"], n=1, total=len(tasks), steps=["Starting ..."], results=[],
+                   done=False, ok=False, stop=False, error="", link="")
+        threading.Thread(target=run_tasks, args=(tasks,), daemon=True).start()
     except Exception:
         if POST_LOCK.locked():
             POST_LOCK.release()
@@ -49,14 +87,33 @@ def start_post(base, caption):
     return 200, {"ok": True}
 
 
+def youtube_state():
+    out = dict(YOUTUBE, configured=False, connected=False, slots=[], sign_in_error=youtube.SIGN_IN["error"],
+               signing_in=bool(youtube.SIGN_IN["server"]), folder=youtube.FOLDER, categories=youtube.CATEGORIES)
+    try:
+        out.update(configured=bool(youtube.client()), connected=youtube.connected(), slots=library.free_slots())
+    except YTError as e:
+        out["error"] = str(e)
+    return out
+
+
 def state():
-    rs, found, counts = library.rows(), library.files(), {}
+    rs, found = library.rows(), library.files()
+    yt = {r["base"]: r for r in library.rows("youtube")}
     for r in rs:
         f = found.get(r["base"])
         r["has_video"], r["has_thumb"] = bool(f), bool(f and f["thumb"])
-        counts[r["status"]] = counts.get(r["status"], 0) + 1
-    nxt = next((r["base"] for r in rs if r["status"] in ("waiting", "failed") and r["has_video"]), "")
-    return {"videos": rs, "counts": counts, "next": nxt, "account": ACCOUNT, "ready_dir": library.ready_dir()}
+        r["yt"] = yt.get(r["base"])
+    return {"videos": rs, "account": ACCOUNT, "youtube": youtube_state(), "ready_dir": library.ready_dir()}
+
+
+def check_youtube():
+    try:
+        YOUTUBE.update(channel=youtube.channel()["title"], error="")
+    except YTError as e:
+        YOUTUBE.update(channel="", error=str(e))
+    YOUTUBE["checked"] = time.strftime("%H:%M")
+    return youtube_state()
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -148,37 +205,56 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             d = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             code, out = self.action(urllib.parse.urlparse(self.path).path, d)
-        except IGError as e:
+        except (IGError, YTError) as e:
             code, out = 200, {"error": str(e)}
-        except (KeyError, ValueError, AttributeError) as e:
+        except (KeyError, ValueError, AttributeError, TypeError) as e:
             code, out = 400, {"error": "bad request: %s" % e}
         self.send_json(code, out)
 
     def action(self, p, d):
         if p == "/api/scan":
             return 200, {"added": library.scan()}
+        table = TABLES[d.get("platform") or "instagram"]
         if p == "/api/post":
-            return start_post(d["base"], d.get("caption"))
+            return start_tasks([dict(t) for t in d["tasks"]])
+        if p == "/api/stop":
+            JOB["stop"] = True
+            return 200, {"ok": True}
         if p == "/api/caption":
             library.update(d["base"], caption=d["caption"])
+            return 200, {"ok": True}
+        if p == "/api/youtube_details":
+            kw = {k: d[k] for k in library.YT_FIELDS if k in d}
+            for k, v in kw.items():
+                kw[k] = int(bool(v)) if k in ("kids", "synthetic") else str(v)
+            if kw.get("category", "22") not in youtube.CATEGORIES:
+                return 400, {"error": "unknown category"}
+            if "title" in kw:
+                kw["title"] = " ".join(kw["title"].split())
+            if kw:
+                library.update(d["base"], "youtube", **kw)
             return 200, {"ok": True}
         if p == "/api/status":
             st = d["status"]
             if st not in ("waiting", "hold", "skipped", "posted"):
                 return 400, {"error": "bad status"}
-            v = library.one(d["base"])
-            if v and v["status"] == "posting":
+            v = library.one(d["base"], table)
+            if not v:
+                return 404, {"error": "unknown video"}
+            if v["status"] == "posting":
                 return 409, {"error": "this video is being posted right now"}
             kw = {"status": st, "error": "", "note": ""}
             if st == "posted":
                 kw.update(note="marked as posted by hand", posted_at=library.now())
                 if re.match(r"https?://", d.get("link") or ""):
                     kw["link"] = d["link"]
-            library.update(d["base"], **kw)
-            library.log(d["base"], "status -> " + st)
+            if table == "youtube":
+                kw["publish_at"] = ""
+            library.update(d["base"], table, **kw)
+            library.log(d["base"], ("YouTube: " if table == "youtube" else "") + "status -> " + st)
             return 200, {"ok": True}
         if p == "/api/mark_upto":
-            return 200, {"marked": library.mark_upto(d["base"])}
+            return 200, {"marked": library.mark_upto(d["base"], table)}
         if p == "/api/reorder":
             library.reorder(d["order"])
             return 200, {"ok": True}
@@ -192,6 +268,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return 200, ACCOUNT
         if p == "/api/sync_instagram":
             return 200, library.sync_instagram()
+        if p == "/api/check_youtube":
+            return 200, check_youtube()
+        if p == "/api/youtube_sign_in":
+            return 200, {"url": youtube.start_sign_in()}
+        if p == "/api/sync_youtube":
+            return 200, library.sync_youtube()
         return 404, {"error": "unknown"}
 
 

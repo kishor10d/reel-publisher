@@ -1,14 +1,22 @@
-"""The video queue: files in ready/ plus their status in data/queue.db. Shared by the panel and post.py."""
-import os, re, sqlite3, time
+"""The video queue: files in ready/ plus their status in data/queue.db. Shared by the panel and post.py.
+Table videos holds the order and the Instagram side; table youtube holds the YouTube side of the same videos."""
+import os, re, sqlite3, time, unicodedata
 from contextlib import contextmanager
-import covers, instagram
+from datetime import datetime, timedelta, timezone
+import covers, instagram, youtube
 from instagram import IGError
+from youtube import YTError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(HERE, "data", "queue.db")
 KEYS = "TITLE|DESCRIPTION|TAGS|CATEGORY|AUDIENCE|LANGUAGE|SOURCES"
 OPEN = ("waiting", "failed", "hold", "skipped")      # statuses that may be posted
 MAX_CAPTION = 2200
+SLOTS = ["08:00", "12:30", "17:30", "20:00"]         # YouTube publishing times, unless youtube_settings.json has "slots"
+YT_FIELDS = ("title", "description", "tags", "category", "language", "kids", "synthetic")
+LANGUAGES = {"hindi": "hi", "english": "en", "spanish": "es", "portuguese": "pt", "french": "fr", "german": "de", "italian": "it",
+             "arabic": "ar", "bengali": "bn", "gujarati": "gu", "marathi": "mr", "punjabi": "pa", "tamil": "ta", "telugu": "te",
+             "kannada": "kn", "malayalam": "ml", "urdu": "ur", "indonesian": "id", "japanese": "ja", "korean": "ko", "russian": "ru"}
 
 
 def ready_dir():
@@ -54,18 +62,38 @@ def read_text(path):
     return s.replace("\r\n", "\n").strip()
 
 
+def section(txt, key):
+    m = re.search(r"^%s:[ \t]*(.*?)(?=^(?:%s):|\Z)" % (key, KEYS), txt, re.M | re.S)
+    return m.group(1).strip() if m else ""
+
+
+def has_sections(txt):
+    return bool(re.search(r"^(TITLE|DESCRIPTION):", txt, re.M))
+
+
 def parse_txt(path):
     """Return (title, caption). A .txt is either just the caption, or has TITLE: / DESCRIPTION: sections."""
     txt = read_text(path)
-
-    def section(key):
-        m = re.search(r"^%s:[ \t]*(.*?)(?=^(?:%s):|\Z)" % (key, KEYS), txt, re.M | re.S)
-        return m.group(1).strip() if m else ""
-
-    if not re.search(r"^(TITLE|DESCRIPTION):", txt, re.M):
+    if not has_sections(txt):
         return (txt.split("\n")[0][:100] if txt else ""), txt[:MAX_CAPTION]
-    title = " ".join(section("TITLE").split())
-    return title, make_caption(title, section("DESCRIPTION"))
+    title = " ".join(section(txt, "TITLE").split())
+    return title, make_caption(title, section(txt, "DESCRIPTION"))
+
+
+def parse_youtube(path):
+    """The YouTube details in a .txt, as columns of the youtube table."""
+    txt = read_text(path)
+    out = {"title": txt.split("\n")[0], "description": txt, "tags": "", "category": "22", "language": "", "kids": 0, "synthetic": 0}
+    if has_sections(txt):
+        lang = section(txt, "LANGUAGE").strip()
+        cat = section(txt, "CATEGORY").casefold()
+        out.update(title=section(txt, "TITLE"), description=section(txt, "DESCRIPTION"),
+                   tags=", ".join(t.strip().lstrip("#") for t in re.split(r"[,\n]", section(txt, "TAGS")) if t.strip()),
+                   category=next((k for k, n in youtube.CATEGORIES.items() if cat in (k, n.casefold())), "22"),
+                   language=LANGUAGES.get(lang.casefold()) or (lang if re.match(r"^[a-z]{2,3}(-[A-Za-z]{2,4})?$", lang) else ""),
+                   kids=int(section(txt, "AUDIENCE").casefold().startswith("made for kids")))
+    out["title"] = " ".join(out["title"].split())[:100]
+    return out
 
 
 def make_caption(title, desc):
@@ -97,6 +125,11 @@ def init():
         c.execute("""CREATE TABLE IF NOT EXISTS videos(
             base TEXT PRIMARY KEY, pos INTEGER, status TEXT, title TEXT, caption TEXT,
             link TEXT DEFAULT '', media_id TEXT DEFAULT '', posted_at TEXT DEFAULT '', error TEXT DEFAULT '', note TEXT DEFAULT '')""")
+        c.execute("""CREATE TABLE IF NOT EXISTS youtube(
+            base TEXT PRIMARY KEY, status TEXT DEFAULT 'waiting', title TEXT DEFAULT '', description TEXT DEFAULT '', tags TEXT DEFAULT '',
+            category TEXT DEFAULT '22', language TEXT DEFAULT '', kids INTEGER DEFAULT 0, synthetic INTEGER DEFAULT 0,
+            privacy TEXT DEFAULT '', publish_at TEXT DEFAULT '', link TEXT DEFAULT '', video_id TEXT DEFAULT '',
+            posted_at TEXT DEFAULT '', error TEXT DEFAULT '', note TEXT DEFAULT '')""")
         c.execute("CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT, base TEXT, msg TEXT)")
 
 
@@ -133,29 +166,43 @@ def scan():
                 pos += 1
                 added += c.execute("INSERT OR IGNORE INTO videos(base,pos,status,title,caption) VALUES(?,?,'waiting',?,?)",
                                    (base, pos, title, cap)).rowcount
+        # The YouTube side of every video, also for queues made before YouTube was added.
+        have = {r["base"]: r for r in c.execute("SELECT base,status,title,description FROM youtube").fetchall()}
+        for base, f in found.items():
+            old = have.get(base)
+            if old and (old["title"] or old["description"] or old["status"] not in OPEN or not f["txt"]):
+                continue
+            if not old:
+                c.execute("INSERT OR IGNORE INTO youtube(base) VALUES(?)", (base,))
+            try:
+                d = parse_youtube(f["txt"]) if f["txt"] else {}
+            except OSError:
+                d = {}
+            if d.get("title"):
+                c.execute("UPDATE youtube SET " + ",".join(k + "=?" for k in d) + " WHERE base=?", list(d.values()) + [base])
     return added
 
 
-def rows():
+def rows(table="videos"):
     with db() as c:
-        return [dict(r) for r in c.execute("SELECT * FROM videos ORDER BY pos")]
+        return [dict(r) for r in c.execute("SELECT t.* FROM %s t JOIN videos v ON v.base=t.base ORDER BY v.pos" % table)]
 
 
-def one(base):
+def one(base, table="videos"):
     with db() as c:
-        r = c.execute("SELECT * FROM videos WHERE base=?", (base,)).fetchone()
+        r = c.execute("SELECT * FROM %s WHERE base=?" % table, (base,)).fetchone()
         return dict(r) if r else None
 
 
-def update(base, **kw):
+def update(base, table="videos", **kw):
     with db() as c:
-        c.execute("UPDATE videos SET " + ",".join(k + "=?" for k in kw) + " WHERE base=?", list(kw.values()) + [base])
+        c.execute("UPDATE " + table + " SET " + ",".join(k + "=?" for k in kw) + " WHERE base=?", list(kw.values()) + [base])
 
 
-def claim(base):
+def claim(base, table="videos"):
     """Atomically reserve a video for posting. False if it is already posted or being posted elsewhere."""
     with db() as c:
-        return c.execute("UPDATE videos SET status='posting', error='' WHERE base=? AND status IN (%s)" % ",".join("?" * len(OPEN)),
+        return c.execute("UPDATE %s SET status='posting', error='' WHERE base=? AND status IN (%s)" % (table, ",".join("?" * len(OPEN))),
                          (base,) + OPEN).rowcount == 1
 
 
@@ -164,16 +211,18 @@ def recover():
     with db() as c:
         c.execute("UPDATE videos SET status='failed', error=? WHERE status='posting'",
                   ("Posting was interrupted. Check Instagram before you try again: the Reel may already be live.",))
+        c.execute("UPDATE youtube SET status='failed', error=? WHERE status='posting'",
+                  ("The upload was interrupted. Check YouTube Studio before you try again: the video may already be there.",))
 
 
-def mark_upto(base):
+def mark_upto(base, table="videos"):
     v = one(base)
     if not v:
         return 0
     with db() as c:
-        n = c.execute("UPDATE videos SET status='posted', note='marked as already posted', error='' WHERE pos<=? AND status IN (%s)"
-                      % ",".join("?" * len(OPEN)), (v["pos"],) + OPEN).rowcount
-    log(base, "marked %d videos as posted (up to this one)" % n)
+        n = c.execute("UPDATE %s SET status='posted', note='marked as already posted', error='' WHERE base IN "
+                      "(SELECT base FROM videos WHERE pos<=?) AND status IN (%s)" % (table, ",".join("?" * len(OPEN))), (v["pos"],) + OPEN).rowcount
+    log(base, "%smarked %d videos as posted (up to this one)" % ("YouTube: " if table == "youtube" else "", n))
     return n
 
 
@@ -220,3 +269,135 @@ def sync_instagram():
                    posted_at=(m.get("timestamp") or "").replace("T", " ")[:19], note="found on Instagram", error="")
             found.append(v["base"])
     return {"checked": len(media), "found": found}
+
+
+# ---------- YouTube ----------
+def utc(d):
+    return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_time(s):
+    """An aware datetime from an ISO time such as 2026-12-28T02:30:00Z, or None."""
+    try:
+        d = datetime.fromisoformat(re.sub(r"\.\d+", "", str(s or "")).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else None
+
+
+def free_slots(count=60):
+    """The next publishing times (UTC) that no scheduled video uses yet."""
+    slots = youtube.settings().get("slots", SLOTS)
+    try:
+        times = sorted({datetime.strptime(str(s).strip(), "%H:%M").time() for s in slots})
+    except (ValueError, TypeError):
+        raise YTError('"slots" in youtube_settings.json must look like ["08:00", "20:00"]')
+    taken = {r["publish_at"] for r in rows("youtube") if r["publish_at"] and r["status"] in ("posted", "posting")}
+    day, soon, out = datetime.now().date(), datetime.now(timezone.utc) + timedelta(minutes=15), []
+    while times and len(out) < count:
+        for t in times:
+            d = datetime.combine(day, t).astimezone()
+            if d > soon and utc(d) not in taken:
+                out.append(utc(d))
+        day += timedelta(days=1)
+    return out[:count]
+
+
+def full_title(s):
+    s = re.sub(r"#[^\s#]+", " ", unicodedata.normalize("NFC", s or ""))
+    return " ".join(s.split()).casefold()
+
+
+def yt_problem(v):
+    """Why these details cannot be uploaded, or ""."""
+    tags = [t.strip() for t in v["tags"].split(",") if t.strip()]
+    if not v["title"].strip():
+        return "The video needs a title."
+    if len(v["title"]) > 100:
+        return "The title is too long. YouTube allows 100 characters."
+    if len(v["description"]) > 5000:
+        return "The description is too long. YouTube allows 5,000 characters."
+    if re.search(r"[<>]", v["title"] + v["description"]):
+        return "YouTube does not allow < or > in the title or description."
+    if sum(len(t) + (2 if " " in t else 0) for t in tags) + max(0, len(tags) - 1) > 500:
+        return "The tags are too long. YouTube allows 500 characters in total."
+    return ""
+
+
+def yt_post_claimed(base, privacy, publish_at="", progress=lambda s: None):
+    """Upload a video already reserved with claim(base, "youtube"). Records the result; raises YTError on failure.
+    privacy is public, unlisted or private; with publish_at (UTC) the video stays private until then."""
+    try:
+        progress("1/4 Checking the video and your channel ...")
+        v, f = one(base, "youtube"), files().get(base)
+        if not f:
+            raise YTError("Video file not found in the ready folder: %s.mp4" % base)
+        if yt_problem(v):
+            raise YTError(yt_problem(v))
+        if privacy not in ("public", "unlisted", "private"):
+            raise YTError("Unknown visibility: %s" % privacy)
+        if publish_at:
+            t = parse_time(publish_at)
+            if not t or t < datetime.now(timezone.utc) + timedelta(minutes=5):
+                raise YTError("The publishing time must be at least 5 minutes from now.")
+            privacy, publish_at = "private", utc(t)
+        same = next((u for u in youtube.uploads() if full_title(u["title"]) == full_title(v["title"])), None)
+        if same:
+            raise YTError("A video with this title is already on your channel: %s\nPress Sync YouTube to mark it as uploaded, "
+                          "or change the title if you really want a second one." % youtube.link(same["id"]))
+        snippet = {"title": v["title"].strip(), "description": v["description"].strip(), "categoryId": v["category"],
+                   "tags": [t.strip() for t in v["tags"].split(",") if t.strip()]}
+        if v["language"]:
+            snippet.update(defaultLanguage=v["language"], defaultAudioLanguage=v["language"])
+        status = {"privacyStatus": privacy, "selfDeclaredMadeForKids": bool(v["kids"]), "containsSyntheticMedia": bool(v["synthetic"])}
+        if publish_at:
+            status["publishAt"] = publish_at
+        vid = youtube.upload(f["mp4"], {"snippet": snippet, "status": status}, progress)
+    except Exception as e:
+        msg = str(e) if isinstance(e, YTError) else "Unexpected error: %r" % e
+        update(base, "youtube", status="failed", error=msg)
+        log(base, "YouTube FAILED " + msg)
+        raise YTError(msg, reason=getattr(e, "reason", ""))
+    link = youtube.link(vid)
+    update(base, "youtube", status="posted", video_id=vid, link=link, privacy=privacy, publish_at=publish_at, posted_at=now(), error="", note="")
+    log(base, "YouTube: uploaded (%s) %s" % ("publishes " + publish_at if publish_at else privacy, link))
+    if f["thumb"]:                                    # the video is safe by now: a cover problem is only a note
+        progress("3/4 Waiting for YouTube to process the video, then setting the cover ...")
+        try:
+            if not youtube.wait_processed(vid):
+                raise YTError("YouTube is still processing the video")
+            youtube.set_thumbnail(vid, f["thumb"])
+            progress("    cover set")
+        except Exception as e:
+            note = "Cover not set: %s" % e
+            update(base, "youtube", note=note)
+            log(base, "YouTube: " + note)
+            progress("    " + note)
+    progress("4/4 Done.")
+    return vid, link
+
+
+def sync_youtube():
+    """Mark queued videos as uploaded when the channel has a video with the same title."""
+    live = youtube.uploads()
+    by_title, by_hook = {}, {}
+    hook = lambda s: full_title(re.split(r" - | \| ", s or "")[0])
+    for u in live:
+        by_title.setdefault(full_title(u["title"]), u)
+        by_hook.setdefault(hook(u["title"]), []).append(u)
+    queue = rows("youtube")
+    hooks = [hook(v["title"]) for v in queue]
+    found = []
+    for v in queue:
+        if v["status"] not in OPEN or not full_title(v["title"]):
+            continue
+        u, h = by_title.get(full_title(v["title"])), hook(v["title"])
+        if not u and len(h) >= 8 and hooks.count(h) == 1 and len(by_hook.get(h, [])) == 1:
+            u = by_hook[h][0]                         # same title without the part after " - "
+        if u:
+            t = parse_time(u["published"])
+            update(v["base"], "youtube", status="posted", link=youtube.link(u["id"]), video_id=u["id"], privacy=u["privacy"],
+                   publish_at=utc(parse_time(u["publish_at"])) if parse_time(u["publish_at"]) else "",
+                   posted_at=t.astimezone().strftime("%Y-%m-%d %H:%M:%S") if t else "", note="found on YouTube", error="")
+            found.append(v["base"])
+    return {"checked": len(live), "found": found}

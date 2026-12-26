@@ -55,6 +55,25 @@ header .wrap{display:flex;align-items:center;gap:6px;min-height:64px;flex-wrap:w
 .note{margin-top:20px;padding:13px 16px;border-radius:12px;background:var(--bad-t);color:var(--bad);overflow-wrap:anywhere}
 .note a{color:inherit;font-weight:600}
 
+/* platform switch and YouTube details */
+.switch{display:inline-flex;gap:4px;margin-top:24px;padding:4px;border-radius:13px;background:var(--panel);border:1px solid var(--line)}
+.switch button{display:flex;align-items:center;gap:8px;min-height:38px;padding:0 18px;border:0;border-radius:9px;background:none;color:var(--mut);font-weight:600;cursor:pointer}
+.switch button:hover{color:var(--ink)}
+.switch button[aria-pressed=true]{background:var(--accent);color:#fff}
+.switch~section .next,.switch~section .blank{margin-top:18px}
+.note .btn{margin-left:10px;min-height:32px;padding:3px 14px;color:var(--ink)}
+.yt{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;margin-bottom:16px}
+.yt label{display:block;color:var(--mut);font-size:13px;font-weight:550}.yt .wide{grid-column:1/-1}
+.yt input:not([type=checkbox]),.yt textarea,.yt select,dialog select{display:block;width:100%;margin-top:4px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);color:var(--ink);font-size:15px;font-weight:400}
+.yt textarea{min-height:140px;line-height:1.6}
+.yt :disabled{opacity:.6}
+.check{display:flex!important;align-items:flex-start;gap:9px;color:var(--ink)!important;cursor:pointer}
+.check input{width:17px;height:17px;margin:2px 0 0;flex:none;accent-color:var(--accent)}
+.yt b{float:right;font-weight:400;font-variant-numeric:tabular-nums}.yt b.over{color:var(--bad);font-weight:600}
+dialog label{display:block;margin-top:16px;font-weight:550}
+#plan ol{max-height:38vh;overflow:auto;margin:16px 0 0;padding:0;list-style:none}
+#plan li{padding:9px 0;border-top:1px solid var(--line)}#plan li span{display:block;color:var(--mut);font-size:13px}
+
 /* next reel */
 .next{display:grid;grid-template-columns:252px minmax(0,1fr);gap:32px;margin:28px 0 36px;padding:24px;background:var(--panel);border-radius:22px;box-shadow:var(--shadow)}
 .cover{position:relative;display:block;width:100%;aspect-ratio:9/16;padding:0;border:0;border-radius:14px;overflow:hidden;background:var(--sunk);cursor:pointer}
@@ -156,6 +175,7 @@ pre{margin:8px 0 0;padding:12px 14px;max-height:220px;overflow:auto;border-radiu
   .edit h2{font-size:21px}.edit .big{width:100%}
   .row{grid-template-columns:44px minmax(0,1fr) auto;padding-left:12px}.grip,.row .hide{display:none}
   .grid{grid-template-columns:repeat(auto-fill,minmax(138px,1fr))}
+  .switch{display:flex}.switch button{flex:1;justify-content:center}.yt{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.steps .now:before{animation-duration:3s}}
 </style>
@@ -163,34 +183,44 @@ pre{margin:8px 0 0;padding:12px 14px;max-height:220px;overflow:auto;border-radiu
 <body>
 <header><div class="wrap">
   <div class="brand"><i></i><h1>Reel Publisher</h1></div>
-  <button class="acct" id="acct" data-act="check" title="Check the access token">Checking account</button>
-  <button class="btn bare" data-act="sync" title="Find recent posts on Instagram and mark matching videos as posted"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4.5L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4.5L20 15m0 5v-5h-5"/></svg><span class="label">Sync Instagram</span></button>
+  <button class="acct" id="acct" data-act="check" title="Check the connection">Checking account</button>
+  <button class="btn bare" data-act="sync" title="Find videos that are already on your account and mark them as posted"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4.5L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4.5L20 15m0 5v-5h-5"/></svg><span class="label" id="synclabel">Sync Instagram</span></button>
   <button class="btn bare" data-act="scan" title="Look for new files in the folder now"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 11v5m-2.5-2.5h5"/></svg><span class="label">Scan folder</span></button>
   <button class="btn bare" data-act="history" title="What was posted and what failed"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="label">History</span></button>
 </div></header>
 
 <main class="wrap">
+  <div class="switch" role="group" aria-label="Platform"><button data-act="platform" data-b="instagram">Instagram</button><button data-act="platform" data-b="youtube">YouTube</button></div>
   <div class="note" id="note" role="alert" hidden></div>
-  <section id="next" aria-label="Next Reel"></section>
+  <section id="next" aria-label="Next video"></section>
   <div class="tabs" role="tablist" id="tabs"></div>
   <section id="list" role="tabpanel"></section>
 </main>
 
-<dialog id="ask"><form method="dialog"><h3></h3><p></p><input type="url" placeholder="https://www.instagram.com/reel/..." aria-label="Reel link"><div class="acts"><button class="btn" value="">Cancel</button><button class="btn main" value="ok"></button></div></form></dialog>
+<dialog id="ask"><form method="dialog"><h3></h3><p></p><input type="url" aria-label="Link"><label class="check"><input type="checkbox"><span></span></label><div class="acts"><button class="btn" value="" formnovalidate>Cancel</button><button class="btn main" value="ok"></button></div></form></dialog>
+<dialog id="up"><form method="dialog"><h3>Upload to YouTube</h3><p></p>
+  <label>When and who<select><option value="schedule">Schedule: public at a set time</option><option value="public">Public now</option><option value="unlisted">Unlisted</option><option value="private">Private</option></select></label>
+  <label class="time">Publish at<input type="datetime-local"></label>
+  <label class="check"><input type="checkbox"><span>Also post to Instagram now</span></label>
+  <div class="acts"><button class="btn" value="" formnovalidate>Cancel</button><button class="btn main" value="ok"></button></div></form></dialog>
+<dialog id="plan"><form method="dialog"><h3>Schedule several videos</h3><p>They are uploaded now, one after another. YouTube makes each one public at its time, even when this computer is off.</p>
+  <label>How many<input type="number" min="1" value="4"></label><ol></ol>
+  <div class="acts"><button class="btn" value="" formnovalidate>Cancel</button><button class="btn main" value="ok">Upload and schedule</button></div></form></dialog>
+<dialog id="signin"><h3>Sign in to YouTube</h3><p>Choose the Google account of your channel and tick every permission. Google may warn that it has not verified the app: that is expected, because it is your own app.</p><div class="acts"><button class="btn" data-act="close">Cancel</button><a class="btn main" target="_blank" rel="noopener">Continue to Google</a></div></dialog>
 <dialog id="view"><button class="btn icon" data-act="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><video controls playsinline></video></dialog>
-<dialog id="job"><h3></h3><p></p><ol class="steps"></ol><div class="err" hidden></div><details><summary>Details</summary><pre></pre></details><div class="acts"><a class="btn" target="_blank" rel="noopener" hidden>Open Reel</a><button class="btn main" data-act="close">Hide</button></div></dialog>
+<dialog id="job"><h3></h3><p></p><ol class="steps"></ol><div class="err" hidden></div><details><summary>Details</summary><pre></pre></details><div class="acts"><a class="btn" target="_blank" rel="noopener" hidden>Open</a><button class="btn" data-act="stop" hidden>Stop after this one</button><button class="btn main" data-act="close">Hide</button></div></dialog>
 <dialog id="hist"><h3>History</h3><pre></pre><div class="acts"><button class="btn" data-act="close">Close</button></div></dialog>
 <div id="toast" popover="manual" role="status"></div>
 
 <script>
-const LIMIT=2200, TAGS=30, GUIDE='https://github.com/kishor10d/reel-publisher#set-up-instagram-access';
+const LIMIT=2200, TAGS=30, GUIDE='https://github.com/kishor10d/reel-publisher#set-up-';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const I={
   dots:'<svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg>',
   grip:'<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>'
 };
-let S=null, tab='queue', openCap=null, dragging=null, timer=null;
+let S=null, P=localStorage.platform==='youtube'?'youtube':'instagram', tab='queue', openCap=null, dragging=null, timer=null;
 
 async function api(path,body){
   try{
@@ -201,16 +231,22 @@ async function api(path,body){
   }catch(e){return {error:'The panel is not running. Start it again, then reload this page.'}}
 }
 function toast(m,ms=4000){const t=$('#toast');t.textContent=m;if(t.matches(':popover-open'))t.hidePopover();t.showPopover();clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidePopover(),ms)}
-function ask({title,text='',ok,input=false}){
-  const d=$('#ask'),i=$('input',d);$('h3',d).textContent=title;$('p',d).textContent=text;$('.main',d).textContent=ok;i.hidden=!input;i.value='';d.returnValue='';d.showModal();
-  return new Promise(done=>d.addEventListener('close',()=>done(d.returnValue==='ok'?{link:i.value.trim()}:null),{once:true}));
+function ask({title,text='',ok,input=false,also=''}){
+  const d=$('#ask'),i=$('[type=url]',d),c=$('.check',d);c.hidden=!also;$('span',c).textContent=also;$('input',c).checked=false;$('h3',d).textContent=title;$('p',d).textContent=text;$('.main',d).textContent=ok;i.hidden=!input;i.value='';d.returnValue='';d.showModal();
+  return new Promise(done=>d.addEventListener('close',()=>done(d.returnValue==='ok'?{link:i.value.trim(),also:$('input',c).checked}:null),{once:true}));
 }
 
 /* ---------- view ---------- */
-const find=b=>S.videos.find(v=>v.base===b);
+const YT=()=>P==='youtube', SITE=()=>YT()?'YouTube':'Instagram';
+/* each video as the chosen platform sees it; "other" is its status on the other one */
+const view=()=>S.list=S.videos.filter(v=>!YT()||v.yt).map(v=>YT()?{...v,...v.yt,other:v.status}:{...v,other:v.yt?.status});
+const find=b=>S.list.find(v=>v.base===b);
+const local=s=>{const d=new Date(s);return isNaN(d)?'':d.toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})};
+const field=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);
+const scheduled=v=>YT()&&v.publish_at&&new Date(v.publish_at)>new Date();
 const name=v=>(v.title||v.base).replace(/(\s*#[^\s#]+)+\s*$/,'')||v.base;
 const inQueue=v=>['waiting','failed','hold','posting'].includes(v.status);
-const order=()=>S.videos.filter(inQueue).map(v=>v.base);
+const order=()=>S.list.filter(inQueue).map(v=>v.base);
 const when=s=>{const d=new Date((s||'').replace(' ','T'));return isNaN(d)?'':d.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})};
 function cover(v){
   if(!v.has_video)return '<div class="cover gone">File<br>missing</div>';
@@ -219,94 +255,160 @@ function cover(v){
 }
 const item=(act,b,label)=>`<button data-act="${act}" data-b="${esc(b)}">${label}</button>`;
 const menu=(v,items)=>`<details class="menu"><summary class="btn bare icon" aria-label="More actions for ${esc(name(v))}">${I.dots}</summary><div>${items.map(([a,l])=>item(a,v.base,l)).join('')}</div></details>`;
-const editor=v=>`<textarea data-cap="${esc(v.base)}" aria-label="Caption" placeholder="Write a caption" ${v.status==='posting'?'disabled':''}>${esc(v.caption)}</textarea><div class="count"></div>`;
+const editor=v=>YT()?editorYT(v):`<textarea data-cap="${esc(v.base)}" aria-label="Caption" placeholder="Write a caption" ${v.status==='posting'?'disabled':''}>${esc(v.caption)}</textarea><div class="count"></div>`;
+function editorYT(v){
+  const off=v.status==='posting'?'disabled':'',f=(k,label,html,c='')=>`<label class="${c}">${label}${html}</label>`;
+  return `<div class="yt" data-yt="${esc(v.base)}">
+    ${f('title','Title <b></b>',`<input data-f="title" maxlength="150" value="${esc(v.title)}" ${off}>`,'wide')}
+    ${f('description','Description <b></b>',`<textarea data-f="description" ${off}>${esc(v.description)}</textarea>`,'wide')}
+    ${f('tags','Tags, separated by commas',`<input data-f="tags" value="${esc(v.tags)}" ${off}>`,'wide')}
+    ${f('category','Category',`<select data-f="category" ${off}>${Object.entries(S.youtube.categories).map(([k,n])=>`<option value="${k}" ${k===v.category?'selected':''}>${esc(n)}</option>`).join('')}</select>`)}
+    ${f('language','Language code, such as hi or en',`<input data-f="language" value="${esc(v.language)}" ${off}>`)}
+    <label class="check"><input type="checkbox" data-f="kids" ${v.kids?'checked':''} ${off}>Made for kids</label>
+    <label class="check" title="YouTube asks for this only when content looks real: a real person, place or event"><input type="checkbox" data-f="synthetic" ${v.synthetic?'checked':''} ${off}>Realistic AI or altered content</label></div>`;
+}
+const LIMITS={title:100,description:5000};
+function countYT(box){for(const k in LIMITS){const t=$(`[data-f=${k}]`,box),b=$('b',t.parentNode);b.textContent=`${t.value.length} / ${LIMITS[k].toLocaleString()}`;b.className=t.value.length>LIMITS[k]?'over':''}}
 function count(t,saved){
   const n=t.value.length,h=(t.value.match(/#[^\s#]+/g)||[]).length;
   t.nextElementSibling.innerHTML=`<span class="${n>LIMIT?'over':''}">${n.toLocaleString()} / ${LIMIT.toLocaleString()} characters</span><span class="${h>TAGS?'over':''}">${h} hashtag${h===1?'':'s'}</span>${saved?'<span class="saved">Saved</span>':''}`;
 }
 function render(){
-  const vs=S.videos,a=S.account,ac=$('#acct');
-  ac.className='acct '+(a.username?'ok':a.error?'bad':'');ac.textContent=a.username?'@'+a.username:a.error?'Not connected':'Check account';
+  const vs=view(),y=S.youtube,a=YT()?{username:y.connected&&y.channel,error:y.error||(!y.connected?'YouTube is not connected yet.':'')}:S.account,ac=$('#acct');
+  $$('.switch button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.b===P));$('#synclabel').textContent='Sync '+SITE();
+  ac.className='acct '+(a.username?'ok':a.error?'bad':'');ac.textContent=a.username?(YT()?'':'@')+a.username:a.error?'Not connected':'Check account';
   const covers=(a.covers||'').startsWith('covers problem')?a.covers.replace('covers problem','Cover images are not working'):'';
   $('#note').hidden=!(a.error||covers);
-  $('#note').innerHTML=a.error?`${esc(a.error)} <a href="${GUIDE}" target="_blank" rel="noopener">Setup guide</a>`:esc(covers);
+  $('#note').innerHTML=YT()?(!y.configured?`YouTube is not set up yet. Put the client_secret file from Google into <b>${esc(y.folder)}</b>, then reload this page.`:`${esc(a.error)} <button class="btn" data-act="connect">Sign in to YouTube</button>`)+(!y.configured&&y.error?` ${esc(y.error)}`:'')+` <a href="${GUIDE}youtube-access" target="_blank" rel="noopener">Setup guide</a>`
+    :a.error?`${esc(a.error)} <a href="${GUIDE}instagram-access" target="_blank" rel="noopener">Setup guide</a>`:esc(covers);
 
-  const nx=find(S.next);
+  const nx=vs.find(v=>['waiting','failed'].includes(v.status)&&v.has_video);S.next=nx?.base;
   $('#next').innerHTML=nx?`<div class="next">${cover(nx)}<div class="edit">
-    <div class="lead">${nx.status==='failed'?'Posting failed, ready to try again':'Next to post'}</div>
-    <h2>${esc(name(nx))}</h2><div class="file">${esc(nx.base)}.mp4</div>
+    <div class="lead">${nx.status==='failed'?'Posting failed, ready to try again':YT()?'Next to upload':'Next to post'}</div>
+    <h2>${esc(name(nx))}</h2><div class="file">${tags({...nx,status:''})}${esc(nx.base)}.mp4</div>
     ${nx.error?`<div class="err">${esc(nx.error)}</div>`:''}${editor(nx)}
-    <div class="acts"><button class="btn main big" data-act="post" data-b="${esc(nx.base)}">Post to Instagram</button>
+    <div class="acts"><button class="btn main big" data-act="post" data-b="${esc(nx.base)}">${YT()?'Upload to YouTube':'Post to Instagram'}</button>${YT()?'<button class="btn big" data-act="several">Schedule several</button>':''}
       <button class="btn bare" data-act="hold" data-b="${esc(nx.base)}">Hold</button><button class="btn bare" data-act="skip" data-b="${esc(nx.base)}">Skip</button>
       ${menu(nx,[['mark','Mark as posted'],['upto','Mark this and earlier as posted']])}</div></div></div>`
-  :`<div class="blank"><h2>${vs.length?'You’re all caught up':'Add your first Reel'}</h2><p>Put a video and a text file with the same name, such as <code>my-video.mp4</code> and <code>my-video.txt</code>, into</p><p><code>${esc(S.ready_dir)}</code></p><p>They show up here within a few seconds.</p></div>`;
+  :`<div class="blank"><h2>${vs.length?'You’re all caught up':'Add your first video'}</h2><p>Put a video and a text file with the same name, such as <code>my-video.mp4</code> and <code>my-video.txt</code>, into</p><p><code>${esc(S.ready_dir)}</code></p><p>They show up here within a few seconds.</p></div>`;
 
   const sets={queue:vs.filter(v=>inQueue(v)&&v.base!==S.next),
-    posted:vs.filter(v=>v.status==='posted').sort((x,y)=>(y.posted_at||'').localeCompare(x.posted_at||'')||y.pos-x.pos),
+    posted:vs.filter(v=>v.status==='posted').sort((x,y)=>scheduled(y)-scheduled(x)||(scheduled(x)?x.publish_at.localeCompare(y.publish_at):0)||(y.posted_at||'').localeCompare(x.posted_at||'')||y.pos-x.pos),
     skipped:vs.filter(v=>v.status==='skipped')};
-  $('#tabs').innerHTML=[['queue','Up next'],['posted','Posted'],['skipped','Skipped']].map(([k,l])=>`<button role="tab" aria-selected="${tab===k}" data-act="tab" data-b="${k}">${l}<span>${sets[k].length}</span></button>`).join('');
+  $('#tabs').innerHTML=[['queue','Up next'],['posted',YT()?'Uploaded':'Posted'],['skipped','Skipped']].map(([k,l])=>`<button role="tab" aria-selected="${tab===k}" data-act="tab" data-b="${k}">${l}<span>${sets[k].length}</span></button>`).join('');
   $('#tabs').hidden=$('#list').hidden=!vs.length;
   const L=sets[tab];
-  $('#list').innerHTML=!L.length?`<div class="none">${{queue:'Nothing else is waiting.',posted:'Reels you post will appear here.',skipped:'No skipped videos.'}[tab]}</div>`
+  $('#list').innerHTML=!L.length?`<div class="none">${{queue:'Nothing else is waiting.',posted:'Videos you post will appear here.',skipped:'No skipped videos.'}[tab]}</div>`
     :tab==='posted'?`<div class="grid">${L.map(cardPosted).join('')}</div>`:L.map(tab==='queue'?rowQueue:rowSkipped).join('');
   $$('textarea[data-cap]').forEach(t=>count(t));
+  $$('[data-yt]').forEach(countYT);
   $$('video[data-src]').forEach(v=>lazy.observe(v));
 }
 const lazy=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.src=e.target.dataset.src;lazy.unobserve(e.target)}}),{rootMargin:'300px'});
-function tags(v){return (!v.has_video?'<span class="tag missing">File missing</span>':'')+({failed:'<span class="tag failed">Failed</span>',hold:'<span class="tag hold">On hold</span>',posting:'<span class="tag posting">Posting</span>'}[v.status]||'')}
+function tags(v){return (!v.has_video?'<span class="tag missing">File missing</span>':'')+({failed:'<span class="tag failed">Failed</span>',hold:'<span class="tag hold">On hold</span>',posting:'<span class="tag posting">Posting</span>'}[v.status]||'')+(v.other==='posted'?`<span class="tag">On ${YT()?'Instagram':'YouTube'}</span>`:'')}
 function rowQueue(v){
   const open=openCap===v.base,busy=v.status==='posting';
   return `<div class="row" draggable="${!open}" data-row="${esc(v.base)}"><span class="grip" title="Drag to reorder">${I.grip}</span>${cover(v)}
    <div><div class="t">${esc(name(v))}</div><div class="file">${tags(v)}${esc(v.error?v.error.slice(0,110):v.base)}</div></div>
-   ${busy?'<div></div>':`<div class="acts"><button class="btn bare hide" data-act="cap" data-b="${esc(v.base)}" aria-expanded="${open}">${open?'Done':'Caption'}</button>
-    ${v.status==='hold'?`<button class="btn hide" data-act="wait" data-b="${esc(v.base)}">Resume</button>`:`<button class="btn hide" data-act="post" data-b="${esc(v.base)}" ${v.has_video?'':'disabled'}>Post now</button>`}
-    ${menu(v,[['cap',open?'Close caption':'Edit caption'],['post','Post now'],['top','Move to top'],['up','Move up'],['down','Move down'],v.status==='hold'?['wait','Resume']:['hold','Hold'],['skip','Skip'],['mark','Mark as posted'],['upto','Mark this and earlier as posted']])}</div>`}
+   ${busy?'<div></div>':`<div class="acts"><button class="btn bare hide" data-act="cap" data-b="${esc(v.base)}" aria-expanded="${open}">${open?'Done':YT()?'Details':'Caption'}</button>
+    ${v.status==='hold'?`<button class="btn hide" data-act="wait" data-b="${esc(v.base)}">Resume</button>`:`<button class="btn hide" data-act="post" data-b="${esc(v.base)}" ${v.has_video?'':'disabled'}>${YT()?'Upload':'Post now'}</button>`}
+    ${menu(v,[['cap',YT()?(open?'Close details':'Edit details'):open?'Close caption':'Edit caption'],['post',YT()?'Upload':'Post now'],['top','Move to top'],['up','Move up'],['down','Move down'],v.status==='hold'?['wait','Resume']:['hold','Hold'],['skip','Skip'],['mark','Mark as posted'],['upto','Mark this and earlier as posted']])}</div>`}
    ${open?`<div class="capbox">${editor(v)}</div>`:''}</div>`;
 }
 const rowSkipped=v=>`<div class="row flat">${cover(v)}<div><div class="t">${esc(name(v))}</div><div class="file">${tags(v)}${esc(v.base)}</div></div><div class="acts"><button class="btn" data-act="wait" data-b="${esc(v.base)}">Back to queue</button></div></div>`;
-const cardPosted=v=>`<article class="post">${cover(v)}<div class="foot"><div><div class="t">${esc(name(v))}</div><div class="file">${when(v.posted_at)||'Posted earlier'}${v.link?` · <a href="${esc(v.link)}" target="_blank" rel="noopener">Open</a>`:''}</div></div>${menu(v,[['again','Post again']])}</div></article>`;
+const cardPosted=v=>`<article class="post">${cover(v)}<div class="foot"><div><div class="t">${esc(name(v))}</div><div class="file">${scheduled(v)?`<span class="tag hold">Scheduled</span>${local(v.publish_at)}`:YT()&&['private','unlisted'].includes(v.privacy)&&!v.publish_at?`<span class="tag">${v.privacy==='private'?'Private':'Unlisted'}</span>${when(v.posted_at)}`:when(v.publish_at||v.posted_at)||'Posted earlier'}${v.link?` · <a href="${esc(v.link)}" target="_blank" rel="noopener">Open</a>`:''}${YT()&&(v.note||'').startsWith('Cover')?`<br>${esc(v.note.split('\n')[0])}`:''}</div></div>${menu(v,[['again','Post again']])}</div></article>`;
 
 // redrawing replaces the text boxes, so save unsaved captions first
-const flush=()=>Promise.all($$('textarea[data-cap]').map(save));
+const flush=()=>Promise.all([...$$('textarea[data-cap]').map(save),...$$('[data-yt]').map(saveYT)]);
 async function load(){if(S)await flush();const s=await api('/api/state');if(s.error)return toast(s.error,8000);S=s;render()}
 
 /* ---------- actions ---------- */
 async function save(t){const b=t.dataset.cap,v=find(b);if(!v||v.caption===t.value)return;const r=await api('/api/caption',{base:b,caption:t.value});if(r.error)return toast(r.error);v.caption=t.value;if(t.isConnected)count(t,true)}
-async function status(b,st,extra={}){const r=await api('/api/status',{base:b,status:st,...extra});await load();if(r.error)toast(r.error)}
+async function saveYT(box){
+  const b=box.dataset.yt,v=S.videos.find(x=>x.base===b)?.yt,d={};if(!v)return;
+  $$('[data-f]',box).forEach(i=>{const x=i.type==='checkbox'?+i.checked:i.value;if(x!==v[i.dataset.f])d[i.dataset.f]=x});
+  if(!Object.keys(d).length)return;const r=await api('/api/youtube_details',{base:b,...d});if(r.error)return toast(r.error);Object.assign(v,d);const w=find(b);if(YT()&&w)Object.assign(w,d);
+}
+async function status(b,st,extra={}){const r=await api('/api/status',{platform:P,base:b,status:st,...extra});await load();if(r.error)toast(r.error)}
 async function move(b,to){const o=order(),i=o.indexOf(b);o.splice(i,1);o.splice(Math.max(0,to(i,o.length)),0,b);await api('/api/reorder',{order:o});await load()}
 const act={
+  async platform(b){await flush();P=localStorage.platform=b;tab='queue';openCap=null;render();if(YT()&&S.youtube.connected&&!S.youtube.checked)firstCheck()},
   async tab(b){await flush();tab=b;openCap=null;render();$(`#tabs [data-b="${b}"]`).focus()},
-  async cap(b){await flush();openCap=openCap===b?null:b;render();if(openCap)$('.capbox textarea')?.focus()},
+  async cap(b){await flush();openCap=openCap===b?null:b;render();if(openCap)$('.capbox textarea,.capbox input')?.focus()},
   play(b){const d=$('#view'),v=$('video',d);v.src='/video/'+encodeURIComponent(b);d.showModal();v.play().catch(()=>{})},
   close(_,el){el.closest('dialog').close()},
   hold:b=>status(b,'hold'), skip:b=>status(b,'skipped'), wait:b=>status(b,'waiting'),
   top:b=>move(b,()=>0), up:b=>move(b,i=>i-1), down:b=>move(b,i=>i+1),
-  async mark(b){const r=await ask({title:'Mark as posted?',text:'Nothing is sent to Instagram. You can add the link to the Reel if you have it.',ok:'Mark as posted',input:true});if(r){await status(b,'posted',{link:r.link});toast('Marked as posted')}},
-  async upto(b){if(!await ask({title:'Mark this and all earlier videos as posted?',text:'Use this for videos you posted before you started using the panel. Nothing is sent to Instagram.',ok:'Mark as posted'}))return;const r=await api('/api/mark_upto',{base:b});await load();toast(r.error||r.marked+' videos marked as posted')},
-  async again(b){if(!await ask({title:'Post this video again?',text:'It is already posted. Delete the old Reel on Instagram first if you do not want it twice.\n\nThe video moves back to the queue; nothing is posted yet.',ok:'Move to queue'}))return;tab='queue';await status(b,'waiting');toast('Moved back to the queue')},
+  async mark(b){const r=await ask({title:'Mark as posted?',text:`Nothing is sent to ${SITE()}. You can add the link if you have it.`,ok:'Mark as posted',input:true});if(r){await status(b,'posted',{link:r.link});toast('Marked as posted')}},
+  async upto(b){if(!await ask({title:'Mark this and all earlier videos as posted?',text:'Use this for videos you posted before you started using the panel. Nothing is sent to '+SITE()+'.',ok:'Mark as posted'}))return;const r=await api('/api/mark_upto',{platform:P,base:b});await load();toast(r.error||r.marked+' videos marked as posted')},
+  async again(b){if(!await ask({title:'Post this video again?',text:'It is already posted. Delete the old one on '+SITE()+' first if you do not want it twice.\n\nThe video moves back to the queue; nothing is posted yet.',ok:'Move to queue'}))return;tab='queue';await status(b,'waiting');toast('Moved back to the queue')},
   async post(b){
+    if(YT())return upload(b);
     const v=find(b),t=$$('textarea[data-cap]').find(x=>x.dataset.cap===b),caption=t?t.value:v.caption;
     if(t)await save(t);
     if(caption.length>LIMIT)return toast(`The caption is too long. Instagram allows ${LIMIT.toLocaleString()} characters.`);
-    if(!await ask({title:'Post this Reel now?',text:name(v)+(caption.trim()?'':'\n\nThis Reel has no caption.')+(S.account.username?'\n\nIt goes live on @'+S.account.username+'.':'\n\nIt goes live on your Instagram account.'),ok:'Post to Instagram'}))return;
-    const r=await api('/api/post',{base:b,caption});
+    const yes=await ask({title:'Post this Reel now?',text:name(v)+(caption.trim()?'':'\n\nThis Reel has no caption.')+(S.account.username?'\n\nIt goes live on @'+S.account.username+'.':'\n\nIt goes live on your Instagram account.'),ok:'Post to Instagram',also:canYT(v)?'Also publish on YouTube now':''});if(!yes)return;
+    const tasks=[{platform:'instagram',base:b}];if(yes.also)tasks.push({platform:'youtube',base:b,privacy:'public'});
+    const r=await api('/api/post',{tasks});
     if(r.error){await load();return toast(r.error)}
     watch();
   },
-  async check(){$('#acct').textContent='Checking';const r=await api('/api/check',{});await load();toast(r.username?`Connected to @${r.username}${r.covers?' · '+r.covers:''}`:r.error,6000)},
+  async several(){
+    await flush();const d=$('#plan'),n=$('input',d),q=S.list.filter(v=>['waiting','failed'].includes(v.status)&&v.has_video),slots=S.youtube.slots;
+    if(!needYT())return;
+    if(!slots.length)return toast('There are no publishing times. Check "slots" in youtube_settings.json.');
+    n.max=Math.min(q.length,slots.length);n.value=Math.min(4,n.max);
+    const pick=()=>q.slice(0,Math.max(1,Math.min(+n.value||1,+n.max)));
+    const draw=()=>$('ol',d).innerHTML=pick().map((v,i)=>`<li>${esc(name(v))}<span>${local(slots[i])}</span></li>`).join('');
+    n.oninput=draw;draw();if(!await open(d))return;
+    send(pick().map((v,i)=>({platform:'youtube',base:v.base,privacy:'private',publish_at:slots[i]})));
+  },
+  async stop(_,el){el.disabled=true;await api('/api/stop',{});toast('The rest stays in the queue')},
+  async connect(){
+    const r=await api('/api/youtube_sign_in',{});if(r.error)return toast(r.error,8000);
+    const d=$('#signin');$('a',d).href=r.url;d.showModal();
+    const t=setInterval(async()=>{
+      if(!d.open)return clearInterval(t);
+      const s=await api('/api/state');if(s.error||s.youtube.signing_in||!d.open)return;
+      clearInterval(t);d.close();if(s.youtube.sign_in_error){await load();return toast(s.youtube.sign_in_error,8000)}
+      await firstCheck();if(S.youtube.channel)act.sync();
+    },2000);
+  },
+  async check(){if(YT()){if(!S.youtube.configured)return toast('YouTube is not set up yet. Follow the setup guide.');if(!S.youtube.connected)return act.connect();$('#acct').textContent='Checking';const r=await api('/api/check_youtube',{});await load();return toast(r.error||'Connected to '+r.channel,6000)}
+    $('#acct').textContent='Checking';const r=await api('/api/check',{});await load();toast(r.username?`Connected to @${r.username}${r.covers?' · '+r.covers:''}`:r.error,6000)},
   async scan(){const r=await api('/api/scan',{});await load();toast(r.error||(r.added?`${r.added} new or updated`:'No new videos'))},
-  async sync(){toast('Looking at your recent posts');const r=await api('/api/sync_instagram',{});await load();toast(r.error||`Checked ${r.checked} recent posts, marked ${r.found.length} as posted`,6000)},
+  async sync(){if(YT()&&!needYT())return;toast('Looking at your recent posts');const r=await api(YT()?'/api/sync_youtube':'/api/sync_instagram',{});await load();toast(r.error||`Checked ${r.checked} recent posts, marked ${r.found.length} as posted`,6000)},
   async history(){const l=await api('/api/log');$('#hist pre').textContent=l.error||l.map(x=>`${x.t}  ${x.base}\n    ${x.msg}`).join('\n')||'Nothing yet';$('#hist').showModal()}
 };
 
 /* ---------- posting progress ---------- */
-const STEPS=['Prepare','Upload video','Instagram processes the video','Publish'];
+const open=d=>{d.returnValue='';d.showModal();return new Promise(done=>d.addEventListener('close',()=>done(d.returnValue==='ok'),{once:true}))};
+const canYT=v=>S.youtube.connected&&v.yt&&['waiting','failed'].includes(v.yt.status);
+const needYT=()=>S.youtube.connected||(toast(S.youtube.configured?'Sign in to YouTube first.':'YouTube is not set up yet. Follow the setup guide.'),false);
+async function firstCheck(){await api('/api/check_youtube',{});await load()}
+async function send(tasks){const r=await api('/api/post',{tasks});if(r.error){await load();return toast(r.error,8000)}watch()}
+async function upload(b){
+  await flush();if(!needYT())return;
+  const v=find(b),d=$('#up'),s=$('select',d),t=$('[type=datetime-local]',d),c=$('.check',d);
+  $('p',d).textContent=name(v)+(S.youtube.channel?`\n\nChannel: ${S.youtube.channel}`:'');
+  s.value=localStorage.when||'schedule';t.value=S.youtube.slots.length?field(new Date(S.youtube.slots[0])):'';
+  c.hidden=!['waiting','failed'].includes(v.other);$('input',c).checked=false;
+  s.onchange=()=>{const on=s.value==='schedule';$('.time',d).hidden=!on;t.required=on;$('.main',d).textContent=on?'Upload and schedule':s.value==='public'?'Upload and publish':'Upload'};s.onchange();
+  if(!await open(d))return;localStorage.when=s.value;
+  const at=s.value==='schedule'?new Date(t.value):null;
+  if(at&&(isNaN(at)||at-Date.now()<6e5))return toast('Choose a time at least 10 minutes from now.');
+  const tasks=[{platform:'youtube',base:b,privacy:at?'private':s.value,publish_at:at?at.toISOString():''}];
+  if($('input',c).checked)tasks.push({platform:'instagram',base:b});
+  send(tasks);
+}
+const STEPS={instagram:['Prepare','Upload video','Instagram processes the video','Publish'],youtube:['Check your channel','Upload video','Process the video and set the cover','Finish']};
 function drawJob(j){
-  const d=$('#job'),steps=j.steps||[],last=steps.map(s=>/^1\/4/.test(s)).lastIndexOf(true); // a retry starts again at step 1
+  const d=$('#job'),steps=j.steps||[],many=j.total>1,yt=j.platform==='youtube',v=S.videos.find(x=>x.base===j.base),good=(j.results||[]).filter(r=>r.ok).length,last=steps.map(s=>/^1\/4/.test(s)).lastIndexOf(true); // a retry starts again at step 1
   const n=Math.max(1,...steps.slice(Math.max(0,last)).map(s=>+(s.match(/^(\d)\/4/)||[])[1]||0));
-  $('h3',d).textContent=!j.done?'Posting your Reel':j.ok?'Your Reel is live':'The Reel was not posted';
-  $('p',d).textContent=!j.done?'This usually takes a minute or two. Keep the panel running.':'';
-  $('.steps',d).innerHTML=STEPS.map((s,i)=>`<li class="${j.ok||i<n-1?'done':i===n-1?(j.done?'fail':'now'):''}">${s}</li>`).join('');
+  $('h3',d).textContent=!j.done?(many?`Posting ${j.n} of ${j.total}`:yt?'Uploading to YouTube':'Posting your Reel'):many?`${good} of ${j.total} done`:j.ok?(yt?'Your video is on YouTube':'Your Reel is live'):yt?'The video was not uploaded':'The Reel was not posted';
+  $('p',d).textContent=!j.done?(many&&v?`${yt?'YouTube':'Instagram'}: ${name(yt&&v.yt||v)}\n`:'')+'This usually takes a minute or two each. Keep the panel running.':(j.results||[]).filter(r=>r.ok&&r.publish_at).map(r=>'Goes public '+local(r.publish_at)).join('\n');
+  const st=$('[data-act=stop]',d);st.hidden=j.done||!many||j.n>=j.total;if(!many||j.n<=1&&!j.stop)st.disabled=false;
+  $('.steps',d).innerHTML=(STEPS[j.platform]||STEPS.instagram).map((s,i)=>`<li class="${j.ok||i<n-1?'done':i===n-1?(j.done?'fail':'now'):''}">${s}</li>`).join('');
   $('.err',d).hidden=!(j.done&&!j.ok);$('.err',d).textContent=j.error||'';
   $('pre',d).textContent=steps.join('\n');
   const a=$('a',d);a.hidden=!(j.ok&&j.link);if(j.link)a.href=j.link;
@@ -315,7 +417,7 @@ function drawJob(j){
 async function watch(){
   drawJob({steps:[]});$('#job details').open=false;if(!$('#job').open)$('#job').showModal();load();
   clearInterval(timer);timer=setInterval(async()=>{const j=await api('/api/job');if(!j.steps)return;drawJob(j);
-    if(j.done){clearInterval(timer);if(!$('#job').open)toast(j.ok?'Your Reel is live':'The Reel was not posted',7000);load()}},1200);
+    if(j.done){clearInterval(timer);if(!$('#job').open)toast(j.ok?'Posted':'Something was not posted. See History.',7000);load()}},1200);
 }
 
 /* ---------- events ---------- */
@@ -328,8 +430,8 @@ document.addEventListener('click',e=>{
 document.addEventListener('toggle',e=>{const m=e.target;if(!m.classList?.contains('menu')||!m.open)return;m.classList.remove('upward');
   const b=$('div',m).getBoundingClientRect(),up=m.getBoundingClientRect().top-b.height;if(b.bottom>innerHeight&&up>70)m.classList.add('upward')},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$$('.menu[open]').forEach(x=>{x.open=false;$('summary',x).focus()})});
-document.addEventListener('input',e=>{if(e.target.dataset.cap)count(e.target)});
-document.addEventListener('focusout',e=>{if(e.target.dataset?.cap)save(e.target)});
+document.addEventListener('input',e=>{if(e.target.dataset.cap)count(e.target);const y=e.target.closest?.('[data-yt]');if(y)countYT(y)});
+document.addEventListener('focusout',e=>{if(e.target.dataset?.cap)save(e.target);const y=e.target.closest?.('[data-yt]');if(y)saveYT(y)});
 $('#view').addEventListener('close',()=>{const v=$('#view video');v.pause();v.removeAttribute('src');v.load()});
 const list=$('#list'),clear=()=>$$('.before,.after').forEach(x=>x.classList.remove('before','after'));
 list.addEventListener('dragstart',e=>{const r=e.target.closest?.('.row');if(!r||!r.dataset.row)return;dragging=r.dataset.row;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','');r.classList.add('drag')});
@@ -340,13 +442,14 @@ list.addEventListener('dragend',()=>{dragging=null;clear();$$('.drag').forEach(x
 
 /* files dropped into the folder show up by themselves, but never while you are in the middle of something */
 async function autoScan(){
-  if(document.hidden||dragging||/TEXTAREA|INPUT/.test(document.activeElement.tagName)||$('dialog[open],.menu[open]'))return;
+  if(document.hidden||dragging||/TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName)||$('dialog[open],.menu[open]'))return;
   const r=await api('/api/scan',{});if(r.added){await load();toast(r.added+' new or updated')}
 }
 (async()=>{
   await api('/api/scan',{});await load();if(!S)return;
   const j=await api('/api/job');if(j.done===false)watch();
   if(!S.account.checked){const r=await api('/api/check',{});if(r.checked){S.account=r;await flush();if(!$('.menu[open],dialog[open]')&&document.activeElement.tagName!=='TEXTAREA')render()}}
+  if(YT()&&S.youtube.connected&&!S.youtube.checked&&!$('.menu[open],dialog[open]'))firstCheck();
   addEventListener('focus',autoScan);setInterval(autoScan,15000);
 })();
 </script>

@@ -1,13 +1,15 @@
 # Reel Publisher
 
-Post videos from a folder to Instagram as Reels. Drop an `.mp4` and a `.txt` into `ready/`, open the panel, press **Post**.
+Post videos from a folder to Instagram as Reels and to YouTube as Shorts. Drop an `.mp4` and a `.txt` into `ready/`, open the panel, press **Post**.
 
 ![The Reel Publisher panel: the next Reel with its cover and caption, and the queue below](docs/panel-light.jpg)
 
-- Runs on your own computer; your Instagram token stays there and is only sent to Meta's servers
+- Runs on your own computer; your sign-ins stay there and are only sent to Meta and Google
 - Needs only Python 3.8 or newer: nothing else to install
 - Keeps a queue in SQLite, so the panel and the command line never post the same video twice
 - Edit captions, reorder, hold or skip videos before posting
+- Each video has its own Instagram and YouTube status; use either one, or both
+- Schedule several YouTube videos at once: YouTube publishes them on time, even when your computer is off
 
 | Posted Reels | Dark mode |
 |---|---|
@@ -24,6 +26,8 @@ Post videos from a folder to Instagram as Reels. Drop an `.mp4` and a `.txt` int
    ```
 4. Start the panel: double-click `start.bat` (Windows) or run `./start.sh` (macOS, Linux). It opens http://localhost:8000.
 5. Check that your account name shows at the top, then press **Post to Instagram**.
+
+For YouTube, follow [Set up YouTube access](#set-up-youtube-access) and choose **YouTube** at the top of the panel. You can use YouTube without Instagram.
 
 New files appear in the panel by themselves within a few seconds. Nothing is posted until you press the button.
 
@@ -42,11 +46,20 @@ TAGS: science, facts
 ```
 
 The caption is then the title (up to the first ` - `) followed by the description. `#shorts` is removed and `#reels` is added.
-`TAGS`, `CATEGORY`, `AUDIENCE`, `LANGUAGE` and `SOURCES` are ignored. Instagram allows 2,200 characters; longer captions are cut.
+Instagram ignores `TAGS`, `CATEGORY`, `AUDIENCE`, `LANGUAGE` and `SOURCES`. YouTube uses the full title and description, plus:
 
-The `.txt` is read once, when the video joins the queue. After that, edit the caption in the panel.
+| Section | Example | If missing |
+|---|---|---|
+| `TAGS` | `science, facts` | no tags |
+| `CATEGORY` | `Science & Technology` | People & Blogs |
+| `LANGUAGE` | `Hindi` or `hi` | not set |
+| `AUDIENCE` | `Made for kids` | not made for kids |
 
-Optional: `my-video.jpg` (or `my-video_thumb_vertical.jpg`) is shown as the preview in the panel. It becomes the Reel's cover only if you set up [cover images](#cover-images-optional).
+Instagram allows 2,200 characters; longer captions are cut.
+
+The `.txt` is read once, when the video joins the queue. After that, edit the caption or the YouTube details in the panel.
+
+Optional: `my-video.jpg` (or `my-video_thumb_vertical.jpg`) is shown as the preview in the panel. It becomes the YouTube cover, and the Reel's cover if you set up [cover images](#cover-images-optional).
 
 ## Set up Instagram access
 
@@ -145,9 +158,34 @@ Keep `instagram_settings.json` and your app secret private: anyone with the toke
 
 Meta also offers tokens that start with `IG` and need no Facebook Page. The project accepts them, but Meta's [publishing guide](https://developers.facebook.com/docs/instagram-platform/content-publishing) documents uploading a file from your computer for Facebook Login only, so posting may be refused. To try one, open **Instagram > API setup with Instagram business login** in your app's dashboard, press **Generate token**, and leave `ig_user_id` empty. It lasts 60 days and is renewed after each post.
 
+## Set up YouTube access
+
+You do this once, and it is free. Google renames its menus now and then, so a label may differ slightly.
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/projectcreate) and create a project, for example `Reel Publisher`.
+2. Open the [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com) page, check that your project is selected at the top, and press **Enable**.
+3. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview) and press **Get started**. Enter an app name and your email, and choose **External** as the audience.
+4. Open **Audience** and press **Publish app**, so that the status is **In production**. If it stays on **Testing**, your sign-in stops working every 7 days.
+5. Open **Clients**, press **Create client**, choose **Desktop app** and create it. Download the JSON file.
+6. Put that file into this project's folder, next to `server.py`. Its name starts with `client_secret`; leave it like that.
+7. Start the panel, choose **YouTube**, and press **Sign in to YouTube**. Pick the account of your channel. Google may warn that it has not verified the app: it is your own app, so open **Advanced** and continue. Tick every permission.
+
+The panel then looks at your channel and marks videos that are already there, by title. The first time, upload one video as **Private** and look at it in YouTube Studio.
+
+Keep `client_secret...json` and `youtube_token.json` private. Git ignores both. To disconnect, delete `youtube_token.json` and remove the app from your [Google account](https://myaccount.google.com/connections).
+
+### Good to know
+
+- **Scheduling:** a scheduled video is uploaded straight away as private, and YouTube makes it public at the time you chose. To change the time later, use YouTube Studio.
+- **Publishing times:** the panel suggests the next free time out of 08:00, 12:30, 17:30 and 20:00 on your computer's clock. To use others, create `youtube_settings.json` with `{"slots": ["09:00", "18:00"]}`.
+- **Shorts:** YouTube itself decides that a video is a Short, from its shape and length.
+- **Limits:** Google allows 100 API uploads a day by default. YouTube may also limit your channel.
+- **No doubles:** the panel refuses a video when your channel already has one with the same title.
+- **Covers:** if YouTube does not accept the cover, the video stays up and the panel tells you why. YouTube may ask you to verify your phone number first.
+
 ## Cover images (optional)
 
-By default the cover is a frame of the video. To use your own image, Instagram needs a public link to it, so the panel can upload it to a GitHub repository first. Skip this section and everything works without it.
+This section is about Instagram; YouTube covers need no setup. By default the Reel's cover is a frame of the video. To use your own image, Instagram needs a public link to it, so the panel can upload it to a GitHub repository first. Skip this section and everything works without it.
 
 1. Create a **public** GitHub repository just for covers, for example `reel-covers`, with a README so that it is not empty.
 2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Only select repositories** and pick that one, then set the **Contents** permission to **Read and write**.
@@ -181,6 +219,8 @@ To use another port, set the environment variable `PANEL_PORT`.
 
 ## Command line
 
+The command line posts to Instagram only.
+
 ```
 python post.py              show the next video, ask, then post it
 python post.py --yes        post the next video without asking
@@ -195,6 +235,7 @@ python post.py --check      test the token
 - **"Request processing failed"**: Instagram sometimes refuses an upload and accepts it a minute later. Press Post again.
 - **"The Reel may still have gone live"**: look at your profile first. If it is there, use **Mark as posted**.
 - **Already posted some of these videos?** Press **Sync Instagram** to match recent posts by caption, or choose **Mark this and earlier as posted** from the menu of the last one you posted.
+- **"Check YouTube Studio before you try again"**: the upload was cut off at the very end. Press **Sync YouTube**; if the video arrived, it is marked as uploaded.
 - **Start over:** stop the panel and delete `data/queue.db`. The panel then forgets what was posted.
 
 Instagram limits how many posts an account can publish through the API in 24 hours.
