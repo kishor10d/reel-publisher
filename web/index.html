@@ -358,7 +358,7 @@ const act={
   async several(){
     await flush();const d=$('#plan'),n=$('input',d),q=S.list.filter(v=>['waiting','failed'].includes(v.status)&&v.has_video),slots=INFO().slots;
     if(!ready())return;$('p span',d).textContent=SITE();
-    if(!slots.length)return toast('There are no publishing times. Check "slots" in youtube_settings.json.');
+    if(!slots.length)return toast('There are no publishing times. Check YOUTUBE_TIMES and FACEBOOK_TIMES in .env.');
     n.max=Math.min(q.length,slots.length);n.value=Math.min(4,n.max);
     const pick=()=>q.slice(0,Math.max(1,Math.min(+n.value||1,+n.max)));
     const draw=()=>$('ol',d).innerHTML=pick().map((v,i)=>`<li>${esc(name(v))}<span>${local(slots[i])}</span></li>`).join('');

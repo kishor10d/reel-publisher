@@ -177,7 +177,7 @@ Keep `client_secret...json` and `youtube_token.json` private. Git ignores both. 
 ### Good to know
 
 - **Scheduling:** a scheduled video is uploaded straight away as private, and YouTube makes it public at the time you chose. To change the time later, use YouTube Studio.
-- **Publishing times:** the panel suggests the next free time out of 08:00, 12:30, 17:30 and 20:00 on your computer's clock. To use others, create `youtube_settings.json` with `{"slots": ["09:00", "18:00"]}`.
+- **Publishing times:** the panel suggests the next free time out of 08:00, 12:30, 17:30 and 20:00 on your computer's clock. To use others, set `YOUTUBE_TIMES` in [`.env`](#settings).
 - **Shorts:** YouTube itself decides that a video is a Short, from its shape and length.
 - **Limits:** Google allows 100 API uploads a day by default. YouTube may also limit your channel.
 - **No doubles:** the panel refuses a video when your channel already has one with the same title.
@@ -207,7 +207,7 @@ Instagram's API has no switch that shares a Reel to Facebook, so the panel posts
 
 ### Good to know
 
-- **Scheduling:** from 20 minutes to 29 days ahead. The panel suggests the same times of day as for YouTube. To change or cancel a scheduled Reel, use Meta Business Suite.
+- **Scheduling:** from 20 minutes to 29 days ahead. The panel suggests the times in `FACEBOOK_TIMES` in [`.env`](#settings). To change or cancel a scheduled Reel, use Meta Business Suite.
 - **Videos:** vertical 9:16, 3 to 90 seconds. Facebook allows 30 Reels a day through the API.
 - **Caption:** starts as a copy of the Instagram caption, and you can edit each one separately. With a sectioned `.txt`, short tags from its `TAGS` line are added until there are 5 related hashtags, and `#reels` comes last. `#short`, `#shorts` and similar are always removed.
 - **No doubles:** the panel refuses a video when your Page already has a Reel with the same caption, whatever its hashtags. It cannot see Reels that are scheduled elsewhere.
@@ -233,19 +233,29 @@ Uploaded covers are public and stay in the repository. You can delete them once 
 
 ## Settings
 
-`instagram_settings.json`:
+Copy [`.env.example`](.env.example) to `.env` and change what you need. Every line is optional.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `READY_DIR` | Folder with your videos, for example `D:/videos/ready` | `ready` |
+| `PANEL_PORT` | Port of the panel; needs a restart | `8000` |
+| `YOUTUBE_TIMES`, `FACEBOOK_TIMES` | Publishing times to suggest | `08:00,12:30,17:30,20:00` |
+| `YOUTUBE_CATEGORY` | For new videos without a `CATEGORY` line | `People & Blogs` |
+| `FACEBOOK_HASHTAGS` | Related hashtags wanted in a new Facebook caption | `5` |
+| `LAST_HASHTAG` | Ends new Instagram and Facebook captions | `#reels` |
+| `COVER_MOMENT_MS` | Moment of the video that becomes the Instagram cover | `1500` |
+| `META_API_VERSION` | Version of Meta's API | `v23.0` |
+
+Sign-ins stay out of `.env`. `instagram_settings.json` holds the ones for Meta and GitHub:
 
 | Key | Meaning |
 |---|---|
 | `access_token` | Your token (required) |
 | `ig_user_id` | Your Instagram account ID (required, except for tokens that start with `IG`) |
-| `thumb_offset_ms` | Which moment of the video becomes the cover; default `1500` (1.5 seconds) |
-| `ready_dir` | Use another folder instead of `ready/`, for example `"D:/videos/ready"` |
 | `github_covers` | Optional, see [cover images](#cover-images-optional) |
 | `facebook` | Optional, see [Facebook posting](#set-up-facebook-posting). Can also hold `page_id`, if the token can use several Pages |
-| `api_version` | Graph API version; default `v23.0` |
 
-To use another port, set the environment variable `PANEL_PORT`.
+The older keys `ready_dir`, `thumb_offset_ms` and `api_version`, and `slots` in `youtube_settings.json`, still work; `.env` wins.
 
 ## Command line
 
@@ -267,6 +277,8 @@ python post.py --check      test the token
 - **Already posted some of these videos?** Press **Sync Instagram** to match recent posts by caption, or choose **Mark this and earlier as posted** from the menu of the last one you posted.
 - **"Check YouTube Studio before you try again"**: the upload was cut off at the very end. Press **Sync YouTube**; if the video arrived, it is marked as uploaded.
 - **Start over:** stop the panel and delete `data/queue.db`. The panel then forgets what was posted.
+
+**No doubles on Instagram:** the panel refuses a video when one of your last 100 posts has the same caption, whatever its hashtags. If you edited the caption in the Instagram app, it cannot tell.
 
 Instagram limits how many posts an account can publish through the API in 24 hours.
 

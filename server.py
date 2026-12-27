@@ -2,13 +2,12 @@
 """Reel Publisher: a local web panel that posts the videos in ready/ to Instagram, YouTube and a Facebook Page.
 Run start.bat (Windows), ./start.sh (macOS/Linux) or: python server.py"""
 import http.server, json, os, re, socketserver, sys, threading, time, urllib.parse, webbrowser
-import covers, facebook, instagram, library, youtube
+import config, covers, facebook, instagram, library, youtube
 from datetime import datetime, timedelta, timezone
 from instagram import IGError
 from youtube import YTError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PORT = int(os.environ.get("PANEL_PORT", "8000"))
 POST_LOCK = threading.Lock()
 JOB = {"base": "", "platform": "", "n": 0, "total": 0, "steps": [], "results": [], "done": True, "ok": False, "stop": False, "error": "", "link": ""}
 ACCOUNT = {"username": "", "error": "", "checked": "", "covers": ""}
@@ -317,16 +316,18 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 def main():
+    port = config.number("PANEL_PORT", 8000)
     try:
-        srv = Server(("127.0.0.1", PORT), Handler)
+        srv = Server(("127.0.0.1", port), Handler)
     except OSError:
-        sys.exit("Port %d is already in use. Is the panel already running? To use another port, set PANEL_PORT, e.g. PANEL_PORT=8010" % PORT)
+        sys.exit("Port %d is already in use. Is the panel already running? To use another port, put for example PANEL_PORT=8010 in .env" % port)
     os.makedirs(library.ready_dir(), exist_ok=True)
     library.init()
     library.recover()
+    print("Settings file:", config.FILE if os.path.isfile(config.FILE) else "none, using the defaults (see .env.example)")
     print("Videos folder:", library.ready_dir())
     print("New videos added to the queue:", library.scan())
-    url = "http://localhost:%d" % PORT
+    url = "http://localhost:%d" % port
     print("Reel Publisher is running at", url, "(close this window or press Ctrl+C to stop)", flush=True)
     if not os.environ.get("PANEL_NO_BROWSER"):
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()

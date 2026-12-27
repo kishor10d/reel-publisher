@@ -1,7 +1,7 @@
 """Facebook Page client: posts a local video file as a Reel on a Page, now or at a set time (Python standard library only).
 Uses the token in instagram_settings.json, or the one under "facebook" there. Errors are raised as IGError."""
 import json, os, re, time, uuid
-import instagram
+import config, instagram
 from instagram import IGError
 
 NEEDED = ("pages_show_list", "pages_read_engagement", "pages_manage_posts")
@@ -31,7 +31,7 @@ class Page:
         if self.token.startswith("IG"):
             raise IGError("Your token is an Instagram Login token, which cannot post to Facebook. " + GUIDE)
         self.host = str(own.get("api_host") or "https://graph.facebook.com").rstrip("/")
-        self.base = self.host + "/" + str(cfg.get("api_version") or instagram.DEFAULT_VERSION)
+        self.base = self.host + "/" + str(config.get("META_API_VERSION") or cfg.get("api_version") or instagram.DEFAULT_VERSION)
         self.id, self.name = str(own.get("page_id") or "").strip(), ""
         self._find(str(cfg.get("ig_user_id") or ""))
 

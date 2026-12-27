@@ -1,5 +1,6 @@
 """Instagram Graph API client: posts a local video file as a Reel (Python standard library only)."""
 import json, os, time, urllib.error, urllib.parse, urllib.request
+import config
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS = os.path.join(HERE, "instagram_settings.json")
@@ -66,7 +67,7 @@ class Account:
         self.ig_login = self.token.startswith("IG")
         host = self.cfg.get("api_host") or ("https://graph.instagram.com" if self.ig_login else "https://graph.facebook.com")
         self.host = host.rstrip("/")
-        self.version = self.cfg.get("api_version") or DEFAULT_VERSION
+        self.version = config.get("META_API_VERSION") or self.cfg.get("api_version") or DEFAULT_VERSION
         self.base = self.host + "/" + self.version
         self.uid = str(self.cfg.get("ig_user_id") or "").strip()
         if not self.uid:
@@ -100,7 +101,7 @@ class Account:
         size = os.path.getsize(mp4)
         progress("1/4 Creating upload container ...")
         params = {"media_type": "REELS", "upload_type": "resumable", "caption": caption,
-                  "thumb_offset": int(self.cfg.get("thumb_offset_ms", 1500)), "access_token": self.token}
+                  "thumb_offset": config.number("COVER_MOMENT_MS", int(self.cfg.get("thumb_offset_ms", 1500))), "access_token": self.token}
         if cover_url:
             params["cover_url"] = cover_url      # Instagram then ignores thumb_offset
         c = call("POST", self.base + "/%s/media" % self.uid, params)

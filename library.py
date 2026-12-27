@@ -3,16 +3,17 @@ Table videos holds the order and the Instagram side; tables youtube and facebook
 import os, re, sqlite3, time, unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-import covers, facebook, instagram, youtube
+import config, covers, facebook, instagram, youtube
 from instagram import IGError
 from youtube import YTError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(HERE, "data", "queue.db")
+READY = os.path.join(HERE, "ready")                  # unless READY_DIR is set
 KEYS = "TITLE|DESCRIPTION|TAGS|CATEGORY|AUDIENCE|LANGUAGE|SOURCES"
 OPEN = ("waiting", "failed", "hold", "skipped")      # statuses that may be posted
 MAX_CAPTION = 2200
-SLOTS = ["08:00", "12:30", "17:30", "20:00"]         # YouTube and Facebook publishing times, unless youtube_settings.json has "slots"
+SLOTS = ["08:00", "12:30", "17:30", "20:00"]         # YouTube and Facebook publishing times, unless .env has others
 PREFIX = {"youtube": "YouTube: ", "facebook": "Facebook: "}          # in the history
 YT_FIELDS = ("title", "description", "tags", "category", "language", "kids", "synthetic")
 LANGUAGES = {"hindi": "hi", "english": "en", "spanish": "es", "portuguese": "pt", "french": "fr", "german": "de", "italian": "it",
@@ -21,12 +22,14 @@ LANGUAGES = {"hindi": "hi", "english": "en", "spanish": "es", "portuguese": "pt"
 
 
 def ready_dir():
-    """ready/ in this project, unless "ready_dir" in instagram_settings.json names another folder."""
+    """READY_DIR in .env, or "ready_dir" in instagram_settings.json (older way), or ready/ in this project."""
+    if config.get("READY_DIR"):
+        return config.path("READY_DIR", READY)
     try:
         custom = instagram.load_settings().get("ready_dir")
     except IGError:
         custom = None
-    return os.path.join(HERE, os.path.expanduser(custom)) if custom else os.path.join(HERE, "ready")
+    return os.path.join(os.path.dirname(READY), os.path.expanduser(custom)) if custom else READY
 
 
 def now():
@@ -81,16 +84,25 @@ def parse_txt(path):
     return title, make_caption(title, section(txt, "DESCRIPTION"))
 
 
+def category(name, default="22"):
+    """The number of a YouTube category, from its name or number."""
+    name = name.strip().casefold()
+    return next((k for k, n in youtube.CATEGORIES.items() if name in (k, n.casefold())), default)
+
+
+def last_hashtag():
+    return "#" + config.get("LAST_HASHTAG", "#reels").lstrip("#")
+
+
 def parse_youtube(path):
     """The YouTube details in a .txt, as columns of the youtube table."""
     txt = read_text(path)
-    out = {"title": txt.split("\n")[0], "description": txt, "tags": "", "category": "22", "language": "", "kids": 0, "synthetic": 0}
+    out = {"title": txt.split("\n")[0], "description": txt, "tags": "", "category": category(config.get("YOUTUBE_CATEGORY")), "language": "", "kids": 0, "synthetic": 0}
     if has_sections(txt):
         lang = section(txt, "LANGUAGE").strip()
-        cat = section(txt, "CATEGORY").casefold()
         out.update(title=section(txt, "TITLE"), description=section(txt, "DESCRIPTION"),
                    tags=", ".join(t.strip().lstrip("#") for t in re.split(r"[,\n]", section(txt, "TAGS")) if t.strip()),
-                   category=next((k for k, n in youtube.CATEGORIES.items() if cat in (k, n.casefold())), "22"),
+                   category=category(section(txt, "CATEGORY"), out["category"]),
                    language=LANGUAGES.get(lang.casefold()) or (lang if re.match(r"^[a-z]{2,3}(-[A-Za-z]{2,4})?$", lang) else ""),
                    kids=int(section(txt, "AUDIENCE").casefold().startswith("made for kids")))
     out["title"] = " ".join(out["title"].split())[:100]
@@ -103,36 +115,36 @@ def make_caption(title, desc):
     desc = re.sub(r" ?\n ?", "\n", desc).strip()
     hook = clean(title).split(" - ")[0].strip()
     cap = (hook + "\n\n" if hook and hook not in desc else "") + desc
-    if not re.search(r"(?i)#reels\b", cap):
-        cap += " #reels"
+    if last_hashtag().lower() not in [h.lower() for h in re.findall(HASHTAG, cap)]:
+        cap += " " + last_hashtag()
     return cap.strip()[:MAX_CAPTION]
 
 
 SHORTS = r"(?i)#(?:yt|youtube)?_?shorts?(?:_?(?:video|videos|feed|viral))?(?![^\s#.,!?])"      # #short, #shorts, #ytshorts ...
 HASHTAG = r"#[^\s#]+"
-MIN_TAGS = 5                                          # related hashtags wanted on Facebook, besides #reels
 
 
 def facebook_caption(caption, tags="", reels=True):
-    """The caption without #shorts, then its hashtags (filled up from the TAGS line), then #reels."""
+    """The caption without #shorts, then its hashtags (filled up from the TAGS line), then #reels (LAST_HASHTAG)."""
+    end_tag, want = last_hashtag(), config.number("FACEBOOK_HASHTAGS", 5)
     text = re.sub(SHORTS, "", caption or "").strip()
     end = re.search(r"(?:\s*%s)*\s*$" % HASHTAG, text)      # only the hashtags at the end move; those inside a sentence stay
     body, last = text[:end.start()].strip(), re.findall(HASHTAG, end.group())
     if not body and not last:
         return ""
-    reels = reels or any(h.lower() == "#reels" for h in last)
-    seen, out = {h.lower() for h in re.findall(HASHTAG, body)} | {"#reels"}, []
+    reels = reels or any(h.lower() == end_tag.lower() for h in last)
+    seen, out = {h.lower() for h in re.findall(HASHTAG, body)} | {end_tag.lower()}, []
     extra = []
     for t in tags.split(","):
         words = re.sub(r"[^\w\s\u0900-\u0dff]", "", t).split()
         if 1 <= len(words) <= 3 and len("".join(words)) <= 24:     # a search phrase makes no useful hashtag
             extra.append("#" + "".join(words).lower())
     for n, h in enumerate(last + extra):
-        if h.lower() in seen or re.fullmatch(SHORTS, h) or (n >= len(last) and len(seen) > MIN_TAGS):
+        if h.lower() in seen or re.fullmatch(SHORTS, h) or (n >= len(last) and len(seen) > want):
             continue
         seen.add(h.lower())
         out.append(h)
-    line = " ".join(out + (["#reels"] if reels else []))
+    line = " ".join(out + ([end_tag] if reels else []))
     return (body[:MAX_CAPTION - len(line) - 2] + "\n\n" + line).strip()
 
 
@@ -205,7 +217,7 @@ def scan():
             if old and (old["title"] or old["description"] or old["status"] not in OPEN or not f["txt"]):
                 continue
             if not old:
-                c.execute("INSERT OR IGNORE INTO youtube(base) VALUES(?)", (base,))
+                c.execute("INSERT OR IGNORE INTO youtube(base,category) VALUES(?,?)", (base, category(config.get("YOUTUBE_CATEGORY"))))
             try:
                 d = parse_youtube(f["txt"]) if f["txt"] else {}
             except OSError:
@@ -287,6 +299,11 @@ def post_claimed(base, caption, progress=lambda s: None):
         if not f:
             raise IGError("Video file not found in the ready folder: %s.mp4" % base)
         acc = instagram.Account()
+        progress("Checking your recent Instagram posts ...")
+        same = next((m for m in acc.recent_media(100) if same_text(caption) and same_text(m.get("caption")) == same_text(caption)), None)
+        if same:
+            raise IGError("A post with this caption is already on your Instagram: %s\nPress Sync Instagram to mark it as posted, "
+                          "or change the caption if you really want a second one." % same.get("permalink", ""))
         cover = covers.cover_url(acc.cfg, f["thumb"], progress)
         mid, link = acc.publish_reel(f["mp4"], caption, progress, cover)
     except Exception as e:
@@ -304,11 +321,10 @@ def post_claimed(base, caption, progress=lambda s: None):
 def sync_instagram():
     """Mark queued videos as posted when a recent Instagram post has the same caption."""
     media = instagram.Account().recent_media(100)
-    norm = lambda s: re.sub(r"\s+", " ", s or "").strip()
-    live = {norm(m.get("caption")): m for m in media if norm(m.get("caption"))}
+    live = {same_text(m.get("caption")): m for m in reversed(media) if same_text(m.get("caption"))}
     found = []
     for v in rows():
-        m = live.get(norm(v["caption"]))
+        m = live.get(same_text(v["caption"]))
         if m and v["status"] in OPEN:
             update(v["base"], status="posted", link=m.get("permalink", ""), media_id=m.get("id", ""),
                    posted_at=(m.get("timestamp") or "").replace("T", " ")[:19], note="found on Instagram", error="")
@@ -332,11 +348,13 @@ def parse_time(s):
 
 def free_slots(count=60, table="youtube", ahead=15):
     """The next publishing times (UTC) that no scheduled video uses yet."""
-    slots = youtube.settings().get("slots", SLOTS)
+    name = table.upper() + "_TIMES"
+    slots = config.get(name).split(",") if config.get(name) else youtube.settings().get("slots", SLOTS)      # "slots": older way
     try:
         times = sorted({datetime.strptime(str(s).strip(), "%H:%M").time() for s in slots})
     except (ValueError, TypeError):
-        raise YTError('"slots" in youtube_settings.json must look like ["08:00", "20:00"]')
+        raise YTError("%s in .env must look like 08:00,20:00" % name if config.get(name) else
+                      '"slots" in youtube_settings.json must look like ["08:00", "20:00"]')
     taken = {r["publish_at"] for r in rows(table) if r["publish_at"] and r["status"] in ("posted", "posting")}
     day, soon, out = datetime.now().date(), datetime.now(timezone.utc) + timedelta(minutes=ahead), []
     while times and len(out) < count:

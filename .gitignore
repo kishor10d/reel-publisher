@@ -2,6 +2,9 @@
 instagram_settings.json
 *.tmp
 
+# your own settings
+.env
+
 # your videos and your queue
 /ready/*
 !/ready/.gitkeep
