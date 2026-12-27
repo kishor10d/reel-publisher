@@ -203,7 +203,7 @@ Instagram's API has no switch that shares a Reel to Facebook, so the panel posts
    ```
 6. Restart the panel, choose **Facebook** and press the account button at the top. You should see the name of your Page. If the panel says that the token stops working on some date, step 3 or 4 was skipped. Then press **Sync Facebook** to mark Reels that are already there.
 
-**Check that others can see your Reels.** Meta shows content made by an app in **Development** mode only to people with a role in that app. Post one Reel, then open it in a private browser window. If it is not visible there, switch the app to **Live** in its dashboard; Meta asks for a privacy policy address first.
+**Check that others can see your Reels.** Meta shows content made by an app in **Development** mode only to people with a role in that app. Post one Reel, then open it in a private browser window. If it is not visible there, switch the app to **Live** in its dashboard; Meta asks for a privacy policy address first. You can adapt [this one](PRIVACY.md) for your own app.
 
 ### Good to know
 
@@ -272,4 +272,4 @@ Instagram limits how many posts an account can publish through the API in 24 hou
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE) · [Privacy policy](PRIVACY.md) · [Terms of use](TERMS.md)
