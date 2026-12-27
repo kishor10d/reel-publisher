@@ -7,7 +7,9 @@ DEFAULT_VERSION = "v23.0"
 
 
 class IGError(Exception):
-    pass
+    def __init__(self, msg, code=0):
+        super().__init__(msg)
+        self.code = code                       # Meta's own error number, 0 if there was no answer
 
 
 def load_settings():
@@ -30,7 +32,7 @@ def save_settings(cfg):
     os.replace(tmp, SETTINGS)
 
 
-def call(method, url, params=None, data=None, headers=None, timeout=300):
+def call(method, url, params=None, data=None, headers=None, timeout=300, who="Instagram"):
     if params:
         url += "?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
@@ -40,12 +42,15 @@ def call(method, url, params=None, data=None, headers=None, timeout=300):
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", "replace")
         try:
-            msg = json.loads(body)["error"]["message"]
+            err = json.loads(body)["error"]
+            msg, code = err["message"], int(err.get("code") or -1)
+            if err.get("error_user_msg"):
+                msg += " (%s)" % err["error_user_msg"]
         except Exception:
-            msg = body
-        raise IGError("Instagram said (HTTP %s): %s" % (e.code, msg))
+            msg, code = body, -1
+        raise IGError("%s said (HTTP %s): %s" % (who, e.code, msg), code)
     except OSError as e:
-        raise IGError("Could not reach Instagram: %s (check your internet connection)" % getattr(e, "reason", e))
+        raise IGError("Could not reach %s: %s (check your internet connection)" % (who, getattr(e, "reason", e)))
     try:
         return json.loads(body)
     except ValueError:

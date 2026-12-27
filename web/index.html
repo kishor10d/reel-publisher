@@ -175,7 +175,7 @@ pre{margin:8px 0 0;padding:12px 14px;max-height:220px;overflow:auto;border-radiu
   .edit h2{font-size:21px}.edit .big{width:100%}
   .row{grid-template-columns:44px minmax(0,1fr) auto;padding-left:12px}.grip,.row .hide{display:none}
   .grid{grid-template-columns:repeat(auto-fill,minmax(138px,1fr))}
-  .switch{display:flex}.switch button{flex:1;justify-content:center}.yt{grid-template-columns:1fr}
+  .switch{display:flex}.switch button{flex:1;justify-content:center;padding:0 8px}.yt{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.steps .now:before{animation-duration:3s}}
 </style>
@@ -190,20 +190,20 @@ pre{margin:8px 0 0;padding:12px 14px;max-height:220px;overflow:auto;border-radiu
 </div></header>
 
 <main class="wrap">
-  <div class="switch" role="group" aria-label="Platform"><button data-act="platform" data-b="instagram">Instagram</button><button data-act="platform" data-b="youtube">YouTube</button></div>
+  <div class="switch" role="group" aria-label="Platform"><button data-act="platform" data-b="instagram">Instagram</button><button data-act="platform" data-b="youtube">YouTube</button><button data-act="platform" data-b="facebook">Facebook</button></div>
   <div class="note" id="note" role="alert" hidden></div>
   <section id="next" aria-label="Next video"></section>
   <div class="tabs" role="tablist" id="tabs"></div>
   <section id="list" role="tabpanel"></section>
 </main>
 
-<dialog id="ask"><form method="dialog"><h3></h3><p></p><input type="url" aria-label="Link"><label class="check"><input type="checkbox"><span></span></label><div class="acts"><button class="btn" value="" formnovalidate>Cancel</button><button class="btn main" value="ok"></button></div></form></dialog>
-<dialog id="up"><form method="dialog"><h3>Upload to YouTube</h3><p></p>
+<dialog id="ask"><form method="dialog"><h3></h3><p></p><input type="url" aria-label="Link"><div class="also"></div><div class="acts"><button class="btn" value="" formnovalidate>Cancel</button><button class="btn main" value="ok"></button></div></form></dialog>
+<dialog id="up"><form method="dialog"><h3></h3><p></p>
   <label>When and who<select><option value="schedule">Schedule: public at a set time</option><option value="public">Public now</option><option value="unlisted">Unlisted</option><option value="private">Private</option></select></label>
   <label class="time">Publish at<input type="datetime-local"></label>
-  <label class="check"><input type="checkbox"><span>Also post to Instagram now</span></label>
+  <div class="also"></div>
   <div class="acts"><button class="btn" value="" formnovalidate>Cancel</button><button class="btn main" value="ok"></button></div></form></dialog>
-<dialog id="plan"><form method="dialog"><h3>Schedule several videos</h3><p>They are uploaded now, one after another. YouTube makes each one public at its time, even when this computer is off.</p>
+<dialog id="plan"><form method="dialog"><h3>Schedule several videos</h3><p>They are uploaded now, one after another. <span></span> makes each one public at its time, even when this computer is off.</p>
   <label>How many<input type="number" min="1" value="4"></label><ol></ol>
   <div class="acts"><button class="btn" value="" formnovalidate>Cancel</button><button class="btn main" value="ok">Upload and schedule</button></div></form></dialog>
 <dialog id="signin"><h3>Sign in to YouTube</h3><p>Choose the Google account of your channel and tick every permission. Google may warn that it has not verified the app: that is expected, because it is your own app.</p><div class="acts"><button class="btn" data-act="close">Cancel</button><a class="btn main" target="_blank" rel="noopener">Continue to Google</a></div></dialog>
@@ -220,7 +220,7 @@ const I={
   dots:'<svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg>',
   grip:'<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>'
 };
-let S=null, P=localStorage.platform==='youtube'?'youtube':'instagram', tab='queue', openCap=null, dragging=null, timer=null;
+let S=null, P=['youtube','facebook'].includes(localStorage.platform)?localStorage.platform:'instagram', tab='queue', openCap=null, dragging=null, timer=null;
 
 async function api(path,body){
   try{
@@ -232,18 +232,20 @@ async function api(path,body){
 }
 function toast(m,ms=4000){const t=$('#toast');t.textContent=m;if(t.matches(':popover-open'))t.hidePopover();t.showPopover();clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidePopover(),ms)}
 function ask({title,text='',ok,input=false,also=''}){
-  const d=$('#ask'),i=$('[type=url]',d),c=$('.check',d);c.hidden=!also;$('span',c).textContent=also;$('input',c).checked=false;$('h3',d).textContent=title;$('p',d).textContent=text;$('.main',d).textContent=ok;i.hidden=!input;i.value='';d.returnValue='';d.showModal();
-  return new Promise(done=>d.addEventListener('close',()=>done(d.returnValue==='ok'?{link:i.value.trim(),also:$('input',c).checked}:null),{once:true}));
+  const d=$('#ask'),i=$('[type=url]',d),c=$('.also',d);c.innerHTML=also;$('h3',d).textContent=title;$('p',d).textContent=text;$('.main',d).textContent=ok;i.hidden=!input;i.value='';d.returnValue='';d.showModal();
+  return new Promise(done=>d.addEventListener('close',()=>done(d.returnValue==='ok'?{link:i.value.trim(),also:picked(c)}:null),{once:true}));
 }
 
 /* ---------- view ---------- */
-const YT=()=>P==='youtube', SITE=()=>YT()?'YouTube':'Instagram';
-/* each video as the chosen platform sees it; "other" is its status on the other one */
-const view=()=>S.list=S.videos.filter(v=>!YT()||v.yt).map(v=>YT()?{...v,...v.yt,other:v.status}:{...v,other:v.yt?.status});
+const NAMES={instagram:'Instagram',youtube:'YouTube',facebook:'Facebook'}, KEY={youtube:'yt',facebook:'fb'};
+const YT=()=>P==='youtube', FB=()=>P==='facebook', IG=()=>P==='instagram', SITE=()=>NAMES[P], INFO=()=>S[P];
+const side=(v,p)=>p==='instagram'?v:v[KEY[p]];
+/* each video as the chosen platform sees it; "on" lists the other platforms that have it */
+const view=()=>S.list=S.videos.filter(v=>side(v,P)).map(v=>({...v,...side(v,P),on:Object.keys(NAMES).filter(p=>p!==P&&side(v,p)?.status==='posted')}));
 const find=b=>S.list.find(v=>v.base===b);
 const local=s=>{const d=new Date(s);return isNaN(d)?'':d.toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})};
 const field=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);
-const scheduled=v=>YT()&&v.publish_at&&new Date(v.publish_at)>new Date();
+const scheduled=v=>v.publish_at&&new Date(v.publish_at)>new Date();
 const name=v=>(v.title||v.base).replace(/(\s*#[^\s#]+)+\s*$/,'')||v.base;
 const inQueue=v=>['waiting','failed','hold','posting'].includes(v.status);
 const order=()=>S.list.filter(inQueue).map(v=>v.base);
@@ -274,20 +276,20 @@ function count(t,saved){
   t.nextElementSibling.innerHTML=`<span class="${n>LIMIT?'over':''}">${n.toLocaleString()} / ${LIMIT.toLocaleString()} characters</span><span class="${h>TAGS?'over':''}">${h} hashtag${h===1?'':'s'}</span>${saved?'<span class="saved">Saved</span>':''}`;
 }
 function render(){
-  const vs=view(),y=S.youtube,a=YT()?{username:y.connected&&y.channel,error:y.error||(!y.connected?'YouTube is not connected yet.':'')}:S.account,ac=$('#acct');
+  const vs=view(),y=S.youtube,a=YT()?{username:y.connected&&y.channel,error:y.error||(!y.connected?'YouTube is not connected yet.':'')}:FB()?{username:S.facebook.connected&&S.facebook.page,error:S.facebook.error}:S.account,ac=$('#acct');
   $$('.switch button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.b===P));$('#synclabel').textContent='Sync '+SITE();
-  ac.className='acct '+(a.username?'ok':a.error?'bad':'');ac.textContent=a.username?(YT()?'':'@')+a.username:a.error?'Not connected':'Check account';
-  const covers=(a.covers||'').startsWith('covers problem')?a.covers.replace('covers problem','Cover images are not working'):'';
+  ac.className='acct '+(a.username?'ok':a.error?'bad':'');ac.textContent=a.username?(IG()?'@':'')+a.username:a.error?'Not connected':'Check account';
+  const covers=FB()?S.facebook.warning:(a.covers||'').startsWith('covers problem')?a.covers.replace('covers problem','Cover images are not working'):'';
   $('#note').hidden=!(a.error||covers);
   $('#note').innerHTML=YT()?(!y.configured?`YouTube is not set up yet. Put the client_secret file from Google into <b>${esc(y.folder)}</b>, then reload this page.`:`${esc(a.error)} <button class="btn" data-act="connect">Sign in to YouTube</button>`)+(!y.configured&&y.error?` ${esc(y.error)}`:'')+` <a href="${GUIDE}youtube-access" target="_blank" rel="noopener">Setup guide</a>`
-    :a.error?`${esc(a.error)} <a href="${GUIDE}instagram-access" target="_blank" rel="noopener">Setup guide</a>`:esc(covers);
+    :a.error?`${esc(a.error)} <a href="${GUIDE}${FB()?'facebook-posting':'instagram-access'}" target="_blank" rel="noopener">Setup guide</a>`:esc(covers)+(FB()&&covers?` <a href="${GUIDE}facebook-posting" target="_blank" rel="noopener">Setup guide</a>`:'');
 
   const nx=vs.find(v=>['waiting','failed'].includes(v.status)&&v.has_video);S.next=nx?.base;
   $('#next').innerHTML=nx?`<div class="next">${cover(nx)}<div class="edit">
     <div class="lead">${nx.status==='failed'?'Posting failed, ready to try again':YT()?'Next to upload':'Next to post'}</div>
     <h2>${esc(name(nx))}</h2><div class="file">${tags({...nx,status:''})}${esc(nx.base)}.mp4</div>
     ${nx.error?`<div class="err">${esc(nx.error)}</div>`:''}${editor(nx)}
-    <div class="acts"><button class="btn main big" data-act="post" data-b="${esc(nx.base)}">${YT()?'Upload to YouTube':'Post to Instagram'}</button>${YT()?'<button class="btn big" data-act="several">Schedule several</button>':''}
+    <div class="acts"><button class="btn main big" data-act="post" data-b="${esc(nx.base)}">${YT()?'Upload to YouTube':'Post to '+SITE()}</button>${!IG()?'<button class="btn big" data-act="several">Schedule several</button>':''}
       <button class="btn bare" data-act="hold" data-b="${esc(nx.base)}">Hold</button><button class="btn bare" data-act="skip" data-b="${esc(nx.base)}">Skip</button>
       ${menu(nx,[['mark','Mark as posted'],['upto','Mark this and earlier as posted']])}</div></div></div>`
   :`<div class="blank"><h2>${vs.length?'You’re all caught up':'Add your first video'}</h2><p>Put a video and a text file with the same name, such as <code>my-video.mp4</code> and <code>my-video.txt</code>, into</p><p><code>${esc(S.ready_dir)}</code></p><p>They show up here within a few seconds.</p></div>`;
@@ -305,7 +307,7 @@ function render(){
   $$('video[data-src]').forEach(v=>lazy.observe(v));
 }
 const lazy=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.src=e.target.dataset.src;lazy.unobserve(e.target)}}),{rootMargin:'300px'});
-function tags(v){return (!v.has_video?'<span class="tag missing">File missing</span>':'')+({failed:'<span class="tag failed">Failed</span>',hold:'<span class="tag hold">On hold</span>',posting:'<span class="tag posting">Posting</span>'}[v.status]||'')+(v.other==='posted'?`<span class="tag">On ${YT()?'Instagram':'YouTube'}</span>`:'')}
+function tags(v){return (!v.has_video?'<span class="tag missing">File missing</span>':'')+({failed:'<span class="tag failed">Failed</span>',hold:'<span class="tag hold">On hold</span>',posting:'<span class="tag posting">Posting</span>'}[v.status]||'')+v.on.map(p=>`<span class="tag">On ${NAMES[p]}</span>`).join('')}
 function rowQueue(v){
   const open=openCap===v.base,busy=v.status==='posting';
   return `<div class="row" draggable="${!open}" data-row="${esc(v.base)}"><span class="grip" title="Drag to reorder">${I.grip}</span>${cover(v)}
@@ -316,14 +318,14 @@ function rowQueue(v){
    ${open?`<div class="capbox">${editor(v)}</div>`:''}</div>`;
 }
 const rowSkipped=v=>`<div class="row flat">${cover(v)}<div><div class="t">${esc(name(v))}</div><div class="file">${tags(v)}${esc(v.base)}</div></div><div class="acts"><button class="btn" data-act="wait" data-b="${esc(v.base)}">Back to queue</button></div></div>`;
-const cardPosted=v=>`<article class="post">${cover(v)}<div class="foot"><div><div class="t">${esc(name(v))}</div><div class="file">${scheduled(v)?`<span class="tag hold">Scheduled</span>${local(v.publish_at)}`:YT()&&['private','unlisted'].includes(v.privacy)&&!v.publish_at?`<span class="tag">${v.privacy==='private'?'Private':'Unlisted'}</span>${when(v.posted_at)}`:when(v.publish_at||v.posted_at)||'Posted earlier'}${v.link?` · <a href="${esc(v.link)}" target="_blank" rel="noopener">Open</a>`:''}${YT()&&(v.note||'').startsWith('Cover')?`<br>${esc(v.note.split('\n')[0])}`:''}</div></div>${menu(v,[['again','Post again']])}</div></article>`;
+const cardPosted=v=>`<article class="post">${cover(v)}<div class="foot"><div><div class="t">${esc(name(v))}</div><div class="file">${scheduled(v)?`<span class="tag hold">Scheduled</span>${local(v.publish_at)}`:YT()&&['private','unlisted'].includes(v.privacy)&&!v.publish_at?`<span class="tag">${v.privacy==='private'?'Private':'Unlisted'}</span>${when(v.posted_at)}`:when(v.publish_at||v.posted_at)||'Posted earlier'}${v.link?` · <a href="${esc(v.link)}" target="_blank" rel="noopener">Open</a>`:''}${!IG()&&/^(Cover|Could|Facebook)/.test(v.note||'')?`<br>${esc(v.note.split('\n')[0])}`:''}</div></div>${menu(v,[['again','Post again']])}</div></article>`;
 
 // redrawing replaces the text boxes, so save unsaved captions first
 const flush=()=>Promise.all([...$$('textarea[data-cap]').map(save),...$$('[data-yt]').map(saveYT)]);
 async function load(){if(S)await flush();const s=await api('/api/state');if(s.error)return toast(s.error,8000);S=s;render()}
 
 /* ---------- actions ---------- */
-async function save(t){const b=t.dataset.cap,v=find(b);if(!v||v.caption===t.value)return;const r=await api('/api/caption',{base:b,caption:t.value});if(r.error)return toast(r.error);v.caption=t.value;if(t.isConnected)count(t,true)}
+async function save(t){const b=t.dataset.cap,v=find(b);if(!v||v.caption===t.value)return;const s=t.value,p=P,r=await api('/api/caption',{platform:p,base:b,caption:s});if(r.error)return toast(r.error);v.caption=s;side(S.videos.find(x=>x.base===b),p).caption=s;if(t.isConnected)count(t,true)}
 async function saveYT(box){
   const b=box.dataset.yt,v=S.videos.find(x=>x.base===b)?.yt,d={};if(!v)return;
   $$('[data-f]',box).forEach(i=>{const x=i.type==='checkbox'?+i.checked:i.value;if(x!==v[i.dataset.f])d[i.dataset.f]=x});
@@ -332,7 +334,7 @@ async function saveYT(box){
 async function status(b,st,extra={}){const r=await api('/api/status',{platform:P,base:b,status:st,...extra});await load();if(r.error)toast(r.error)}
 async function move(b,to){const o=order(),i=o.indexOf(b);o.splice(i,1);o.splice(Math.max(0,to(i,o.length)),0,b);await api('/api/reorder',{order:o});await load()}
 const act={
-  async platform(b){await flush();P=localStorage.platform=b;tab='queue';openCap=null;render();if(YT()&&S.youtube.connected&&!S.youtube.checked)firstCheck()},
+  async platform(b){await flush();P=localStorage.platform=b;tab='queue';openCap=null;render();if(FB()?!S.facebook.checked:YT()&&S.youtube.connected&&!S.youtube.checked)firstCheck()},
   async tab(b){await flush();tab=b;openCap=null;render();$(`#tabs [data-b="${b}"]`).focus()},
   async cap(b){await flush();openCap=openCap===b?null:b;render();if(openCap)$('.capbox textarea,.capbox input')?.focus()},
   play(b){const d=$('#view'),v=$('video',d);v.src='/video/'+encodeURIComponent(b);d.showModal();v.play().catch(()=>{})},
@@ -343,25 +345,25 @@ const act={
   async upto(b){if(!await ask({title:'Mark this and all earlier videos as posted?',text:'Use this for videos you posted before you started using the panel. Nothing is sent to '+SITE()+'.',ok:'Mark as posted'}))return;const r=await api('/api/mark_upto',{platform:P,base:b});await load();toast(r.error||r.marked+' videos marked as posted')},
   async again(b){if(!await ask({title:'Post this video again?',text:'It is already posted. Delete the old one on '+SITE()+' first if you do not want it twice.\n\nThe video moves back to the queue; nothing is posted yet.',ok:'Move to queue'}))return;tab='queue';await status(b,'waiting');toast('Moved back to the queue')},
   async post(b){
-    if(YT())return upload(b);
+    if(!IG())return upload(b);
     const v=find(b),t=$$('textarea[data-cap]').find(x=>x.dataset.cap===b),caption=t?t.value:v.caption;
     if(t)await save(t);
     if(caption.length>LIMIT)return toast(`The caption is too long. Instagram allows ${LIMIT.toLocaleString()} characters.`);
-    const yes=await ask({title:'Post this Reel now?',text:name(v)+(caption.trim()?'':'\n\nThis Reel has no caption.')+(S.account.username?'\n\nIt goes live on @'+S.account.username+'.':'\n\nIt goes live on your Instagram account.'),ok:'Post to Instagram',also:canYT(v)?'Also publish on YouTube now':''});if(!yes)return;
-    const tasks=[{platform:'instagram',base:b}];if(yes.also)tasks.push({platform:'youtube',base:b,privacy:'public'});
+    const yes=await ask({title:'Post this Reel now?',text:name(v)+(caption.trim()?'':'\n\nThis Reel has no caption.')+(S.account.username?'\n\nIt goes live on @'+S.account.username+'.':'\n\nIt goes live on your Instagram account.'),ok:'Post to Instagram',also:alsoBoxes(v)});if(!yes)return;
+    const tasks=[{platform:'instagram',base:b}];tasks.push(...yes.also.map(p=>({platform:p,base:b,privacy:'public'})));
     const r=await api('/api/post',{tasks});
     if(r.error){await load();return toast(r.error)}
     watch();
   },
   async several(){
-    await flush();const d=$('#plan'),n=$('input',d),q=S.list.filter(v=>['waiting','failed'].includes(v.status)&&v.has_video),slots=S.youtube.slots;
-    if(!needYT())return;
+    await flush();const d=$('#plan'),n=$('input',d),q=S.list.filter(v=>['waiting','failed'].includes(v.status)&&v.has_video),slots=INFO().slots;
+    if(!ready())return;$('p span',d).textContent=SITE();
     if(!slots.length)return toast('There are no publishing times. Check "slots" in youtube_settings.json.');
     n.max=Math.min(q.length,slots.length);n.value=Math.min(4,n.max);
     const pick=()=>q.slice(0,Math.max(1,Math.min(+n.value||1,+n.max)));
     const draw=()=>$('ol',d).innerHTML=pick().map((v,i)=>`<li>${esc(name(v))}<span>${local(slots[i])}</span></li>`).join('');
     n.oninput=draw;draw();if(!await open(d))return;
-    send(pick().map((v,i)=>({platform:'youtube',base:v.base,privacy:'private',publish_at:slots[i]})));
+    send(pick().map((v,i)=>({platform:P,base:v.base,privacy:'private',publish_at:slots[i]})));
   },
   async stop(_,el){el.disabled=true;await api('/api/stop',{});toast('The rest stays in the queue')},
   async connect(){
@@ -374,39 +376,46 @@ const act={
       await firstCheck();if(S.youtube.channel)act.sync();
     },2000);
   },
-  async check(){if(YT()){if(!S.youtube.configured)return toast('YouTube is not set up yet. Follow the setup guide.');if(!S.youtube.connected)return act.connect();$('#acct').textContent='Checking';const r=await api('/api/check_youtube',{});await load();return toast(r.error||'Connected to '+r.channel,6000)}
+  async check(){
+    if(FB()){$('#acct').textContent='Checking';const r=await api('/api/check_facebook',{});await load();return toast(r.error||'Connected to '+r.page,6000)}
+    if(YT()){if(!S.youtube.configured)return toast('YouTube is not set up yet. Follow the setup guide.');if(!S.youtube.connected)return act.connect();$('#acct').textContent='Checking';const r=await api('/api/check_youtube',{});await load();return toast(r.error||'Connected to '+r.channel,6000)}
     $('#acct').textContent='Checking';const r=await api('/api/check',{});await load();toast(r.username?`Connected to @${r.username}${r.covers?' · '+r.covers:''}`:r.error,6000)},
   async scan(){const r=await api('/api/scan',{});await load();toast(r.error||(r.added?`${r.added} new or updated`:'No new videos'))},
-  async sync(){if(YT()&&!needYT())return;toast('Looking at your recent posts');const r=await api(YT()?'/api/sync_youtube':'/api/sync_instagram',{});await load();toast(r.error||`Checked ${r.checked} recent posts, marked ${r.found.length} as posted`,6000)},
+  async sync(){if(!ready())return;toast('Looking at your recent posts');const r=await api('/api/sync_'+P,{});await load();toast(r.error||`Checked ${r.checked} recent posts, marked ${r.found.length} as posted`,6000)},
   async history(){const l=await api('/api/log');$('#hist pre').textContent=l.error||l.map(x=>`${x.t}  ${x.base}\n    ${x.msg}`).join('\n')||'Nothing yet';$('#hist').showModal()}
 };
 
 /* ---------- posting progress ---------- */
 const open=d=>{d.returnValue='';d.showModal();return new Promise(done=>d.addEventListener('close',()=>done(d.returnValue==='ok'),{once:true}))};
-const canYT=v=>S.youtube.connected&&v.yt&&['waiting','failed'].includes(v.yt.status);
-const needYT=()=>S.youtube.connected||(toast(S.youtube.configured?'Sign in to YouTube first.':'YouTube is not set up yet. Follow the setup guide.'),false);
-async function firstCheck(){await api('/api/check_youtube',{});await load()}
+/* checkboxes for the other connected platforms that still have this video in their queue */
+const LINKED={instagram:()=>S.account.username,youtube:()=>S.youtube.connected,facebook:()=>S.facebook.connected};
+const alsoBoxes=(v,timed=false)=>{const w=S.videos.find(x=>x.base===v.base);return Object.keys(NAMES).filter(p=>p!==P&&LINKED[p]()&&['waiting','failed'].includes(side(w,p)?.status)).map(p=>`<label class="check"><input type="checkbox" value="${p}"><span>${timed&&p!=='instagram'?`Also schedule on ${NAMES[p]} for the same time`:`Also post to ${NAMES[p]} now`}</span></label>`).join('')};
+const picked=box=>$$('input:checked',box).map(i=>i.value);
+const ready=()=>IG()||INFO().connected||(toast(FB()?S.facebook.error||'Facebook is not connected yet. Press the account button at the top.':S.youtube.configured?'Sign in to YouTube first.':'YouTube is not set up yet. Follow the setup guide.',8000),false);
+async function firstCheck(){await api('/api/check_'+(FB()?'facebook':'youtube'),{});await load()}
 async function send(tasks){const r=await api('/api/post',{tasks});if(r.error){await load();return toast(r.error,8000)}watch()}
 async function upload(b){
-  await flush();if(!needYT())return;
-  const v=find(b),d=$('#up'),s=$('select',d),t=$('[type=datetime-local]',d),c=$('.check',d);
-  $('p',d).textContent=name(v)+(S.youtube.channel?`\n\nChannel: ${S.youtube.channel}`:'');
-  s.value=localStorage.when||'schedule';t.value=S.youtube.slots.length?field(new Date(S.youtube.slots[0])):'';
-  c.hidden=!['waiting','failed'].includes(v.other);$('input',c).checked=false;
-  s.onchange=()=>{const on=s.value==='schedule';$('.time',d).hidden=!on;t.required=on;$('.main',d).textContent=on?'Upload and schedule':s.value==='public'?'Upload and publish':'Upload'};s.onchange();
+  await flush();if(!ready())return;
+  const v=find(b),d=$('#up'),s=$('select',d),t=$('[type=datetime-local]',d),c=$('.also',d);
+  $('h3',d).textContent=YT()?'Upload to YouTube':'Post to Facebook';
+  $('p',d).textContent=name(v)+(YT()?(S.youtube.channel?`\n\nChannel: ${S.youtube.channel}`:''):`\n\nPage: ${S.facebook.page}`+(v.caption.trim()?'':'\n\nThis Reel has no caption.'));
+  $$('option',s).slice(2).forEach(o=>o.hidden=o.disabled=!YT());
+  s.value=localStorage.when||'schedule';if(s.selectedIndex<0||s.selectedOptions[0].disabled)s.value='schedule';t.value=INFO().slots.length?field(new Date(INFO().slots[0])):'';
+  s.onchange=()=>{const on=s.value==='schedule';$('.time',d).hidden=!on;t.required=on;c.innerHTML=on||s.value==='public'?alsoBoxes(v,on):'';$('.main',d).textContent=on?'Upload and schedule':s.value==='public'?(FB()?'Post to Facebook':'Upload and publish'):'Upload'};s.onchange();
   if(!await open(d))return;localStorage.when=s.value;
   const at=s.value==='schedule'?new Date(t.value):null;
-  if(at&&(isNaN(at)||at-Date.now()<6e5))return toast('Choose a time at least 10 minutes from now.');
-  const tasks=[{platform:'youtube',base:b,privacy:at?'private':s.value,publish_at:at?at.toISOString():''}];
-  if($('input',c).checked)tasks.push({platform:'instagram',base:b});
+  const all=[P,...picked(c)],min=all.includes('facebook')?20:10;
+  if(at&&(isNaN(at)||at-Date.now()<min*6e4))return toast(`Choose a time at least ${min} minutes from now.`);
+  if(at&&all.includes('facebook')&&at-Date.now()>28.9*864e5)return toast('Facebook can only schedule up to 29 days ahead.');
+  const tasks=all.map(p=>({platform:p,base:b,privacy:at?'private':s.value,publish_at:at&&p!=='instagram'?at.toISOString():''}));
   send(tasks);
 }
-const STEPS={instagram:['Prepare','Upload video','Instagram processes the video','Publish'],youtube:['Check your channel','Upload video','Process the video and set the cover','Finish']};
+const STEPS={instagram:['Prepare','Upload video','Instagram processes the video','Publish'],youtube:['Check your channel','Upload video','Process the video and set the cover','Finish'],facebook:['Check your Page','Upload video','Process the video and set the cover','Finish']};
 function drawJob(j){
-  const d=$('#job'),steps=j.steps||[],many=j.total>1,yt=j.platform==='youtube',v=S.videos.find(x=>x.base===j.base),good=(j.results||[]).filter(r=>r.ok).length,last=steps.map(s=>/^1\/4/.test(s)).lastIndexOf(true); // a retry starts again at step 1
+  const d=$('#job'),steps=j.steps||[],many=j.total>1,yt=j.platform==='youtube',site=NAMES[j.platform]||'Instagram',v=S.videos.find(x=>x.base===j.base),good=(j.results||[]).filter(r=>r.ok).length,last=steps.map(s=>/^1\/4/.test(s)).lastIndexOf(true); // a retry starts again at step 1
   const n=Math.max(1,...steps.slice(Math.max(0,last)).map(s=>+(s.match(/^(\d)\/4/)||[])[1]||0));
-  $('h3',d).textContent=!j.done?(many?`Posting ${j.n} of ${j.total}`:yt?'Uploading to YouTube':'Posting your Reel'):many?`${good} of ${j.total} done`:j.ok?(yt?'Your video is on YouTube':'Your Reel is live'):yt?'The video was not uploaded':'The Reel was not posted';
-  $('p',d).textContent=!j.done?(many&&v?`${yt?'YouTube':'Instagram'}: ${name(yt&&v.yt||v)}\n`:'')+'This usually takes a minute or two each. Keep the panel running.':(j.results||[]).filter(r=>r.ok&&r.publish_at).map(r=>'Goes public '+local(r.publish_at)).join('\n');
+  $('h3',d).textContent=!j.done?(many?`Posting ${j.n} of ${j.total}`:yt?'Uploading to YouTube':j.platform==='facebook'?'Posting to Facebook':'Posting your Reel'):many?`${good} of ${j.total} done`:j.ok?(yt?'Your video is on YouTube':(j.results||[]).some(r=>r.publish_at)?'Your Reel is scheduled':'Your Reel is live'):yt?'The video was not uploaded':'The Reel was not posted';
+  $('p',d).textContent=!j.done?(many&&v?`${site}: ${name(yt&&v.yt||v)}\n`:'')+'This usually takes a minute or two each. Keep the panel running.':(j.results||[]).filter(r=>r.ok&&r.publish_at).map(r=>'Goes public '+local(r.publish_at)).join('\n');
   const st=$('[data-act=stop]',d);st.hidden=j.done||!many||j.n>=j.total;if(!many||j.n<=1&&!j.stop)st.disabled=false;
   $('.steps',d).innerHTML=(STEPS[j.platform]||STEPS.instagram).map((s,i)=>`<li class="${j.ok||i<n-1?'done':i===n-1?(j.done?'fail':'now'):''}">${s}</li>`).join('');
   $('.err',d).hidden=!(j.done&&!j.ok);$('.err',d).textContent=j.error||'';
@@ -449,6 +458,7 @@ async function autoScan(){
   await api('/api/scan',{});await load();if(!S)return;
   const j=await api('/api/job');if(j.done===false)watch();
   if(!S.account.checked){const r=await api('/api/check',{});if(r.checked){S.account=r;await flush();if(!$('.menu[open],dialog[open]')&&document.activeElement.tagName!=='TEXTAREA')render()}}
+  if(!S.facebook.checked){const r=await api('/api/check_facebook',{});if(r.checked){S.facebook=r;if(FB()){await flush();if(!$('.menu[open],dialog[open]')&&document.activeElement.tagName!=='TEXTAREA')render()}}}
   if(YT()&&S.youtube.connected&&!S.youtube.checked&&!$('.menu[open],dialog[open]'))firstCheck();
   addEventListener('focus',autoScan);setInterval(autoScan,15000);
 })();

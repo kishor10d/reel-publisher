@@ -1,9 +1,9 @@
 """The video queue: files in ready/ plus their status in data/queue.db. Shared by the panel and post.py.
-Table videos holds the order and the Instagram side; table youtube holds the YouTube side of the same videos."""
+Table videos holds the order and the Instagram side; tables youtube and facebook hold the other sides of the same videos."""
 import os, re, sqlite3, time, unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-import covers, instagram, youtube
+import covers, facebook, instagram, youtube
 from instagram import IGError
 from youtube import YTError
 
@@ -12,7 +12,8 @@ DB = os.path.join(HERE, "data", "queue.db")
 KEYS = "TITLE|DESCRIPTION|TAGS|CATEGORY|AUDIENCE|LANGUAGE|SOURCES"
 OPEN = ("waiting", "failed", "hold", "skipped")      # statuses that may be posted
 MAX_CAPTION = 2200
-SLOTS = ["08:00", "12:30", "17:30", "20:00"]         # YouTube publishing times, unless youtube_settings.json has "slots"
+SLOTS = ["08:00", "12:30", "17:30", "20:00"]         # YouTube and Facebook publishing times, unless youtube_settings.json has "slots"
+PREFIX = {"youtube": "YouTube: ", "facebook": "Facebook: "}          # in the history
 YT_FIELDS = ("title", "description", "tags", "category", "language", "kids", "synthetic")
 LANGUAGES = {"hindi": "hi", "english": "en", "spanish": "es", "portuguese": "pt", "french": "fr", "german": "de", "italian": "it",
              "arabic": "ar", "bengali": "bn", "gujarati": "gu", "marathi": "mr", "punjabi": "pa", "tamil": "ta", "telugu": "te",
@@ -130,6 +131,9 @@ def init():
             category TEXT DEFAULT '22', language TEXT DEFAULT '', kids INTEGER DEFAULT 0, synthetic INTEGER DEFAULT 0,
             privacy TEXT DEFAULT '', publish_at TEXT DEFAULT '', link TEXT DEFAULT '', video_id TEXT DEFAULT '',
             posted_at TEXT DEFAULT '', error TEXT DEFAULT '', note TEXT DEFAULT '')""")
+        c.execute("""CREATE TABLE IF NOT EXISTS facebook(
+            base TEXT PRIMARY KEY, status TEXT DEFAULT 'waiting', caption TEXT DEFAULT '', publish_at TEXT DEFAULT '', link TEXT DEFAULT '',
+            video_id TEXT DEFAULT '', posted_at TEXT DEFAULT '', error TEXT DEFAULT '', note TEXT DEFAULT '')""")
         c.execute("CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT, base TEXT, msg TEXT)")
 
 
@@ -180,6 +184,10 @@ def scan():
                 d = {}
             if d.get("title"):
                 c.execute("UPDATE youtube SET " + ",".join(k + "=?" for k in d) + " WHERE base=?", list(d.values()) + [base])
+        # The Facebook side starts with the Instagram caption.
+        c.execute("INSERT OR IGNORE INTO facebook(base,caption) SELECT base,COALESCE(caption,'') FROM videos")
+        c.execute("UPDATE facebook SET caption=(SELECT COALESCE(caption,'') FROM videos v WHERE v.base=facebook.base) "
+                  "WHERE caption='' AND status='waiting'")
     return added
 
 
@@ -213,6 +221,8 @@ def recover():
                   ("Posting was interrupted. Check Instagram before you try again: the Reel may already be live.",))
         c.execute("UPDATE youtube SET status='failed', error=? WHERE status='posting'",
                   ("The upload was interrupted. Check YouTube Studio before you try again: the video may already be there.",))
+        c.execute("UPDATE facebook SET status='failed', error=? WHERE status='posting'",
+                  ("Posting was interrupted. Check your Page and its scheduled posts before you try again: the Reel may already be there.",))
 
 
 def mark_upto(base, table="videos"):
@@ -222,7 +232,7 @@ def mark_upto(base, table="videos"):
     with db() as c:
         n = c.execute("UPDATE %s SET status='posted', note='marked as already posted', error='' WHERE base IN "
                       "(SELECT base FROM videos WHERE pos<=?) AND status IN (%s)" % (table, ",".join("?" * len(OPEN))), (v["pos"],) + OPEN).rowcount
-    log(base, "%smarked %d videos as posted (up to this one)" % ("YouTube: " if table == "youtube" else "", n))
+    log(base, "%smarked %d videos as posted (up to this one)" % (PREFIX.get(table, ""), n))
     return n
 
 
@@ -285,15 +295,15 @@ def parse_time(s):
     return d if d.tzinfo else None
 
 
-def free_slots(count=60):
+def free_slots(count=60, table="youtube", ahead=15):
     """The next publishing times (UTC) that no scheduled video uses yet."""
     slots = youtube.settings().get("slots", SLOTS)
     try:
         times = sorted({datetime.strptime(str(s).strip(), "%H:%M").time() for s in slots})
     except (ValueError, TypeError):
         raise YTError('"slots" in youtube_settings.json must look like ["08:00", "20:00"]')
-    taken = {r["publish_at"] for r in rows("youtube") if r["publish_at"] and r["status"] in ("posted", "posting")}
-    day, soon, out = datetime.now().date(), datetime.now(timezone.utc) + timedelta(minutes=15), []
+    taken = {r["publish_at"] for r in rows(table) if r["publish_at"] and r["status"] in ("posted", "posting")}
+    day, soon, out = datetime.now().date(), datetime.now(timezone.utc) + timedelta(minutes=ahead), []
     while times and len(out) < count:
         for t in times:
             d = datetime.combine(day, t).astimezone()
@@ -399,5 +409,79 @@ def sync_youtube():
             update(v["base"], "youtube", status="posted", link=youtube.link(u["id"]), video_id=u["id"], privacy=u["privacy"],
                    publish_at=utc(parse_time(u["publish_at"])) if parse_time(u["publish_at"]) else "",
                    posted_at=t.astimezone().strftime("%Y-%m-%d %H:%M:%S") if t else "", note="found on YouTube", error="")
+            found.append(v["base"])
+    return {"checked": len(live), "found": found}
+
+
+# ---------- Facebook ----------
+def same_text(s):
+    return " ".join(unicodedata.normalize("NFC", s or "").split()).casefold()
+
+
+def fb_post_claimed(base, publish_at="", progress=lambda s: None):
+    """Post a video already reserved with claim(base, "facebook") on the Page, now or at publish_at (UTC).
+    Records the result; raises IGError on failure."""
+    try:
+        progress("1/4 Checking the video and your Page ...")
+        v, f = one(base, "facebook"), files().get(base)
+        if not f:
+            raise IGError("Video file not found in the ready folder: %s.mp4" % base)
+        when = None
+        if publish_at:
+            when = parse_time(publish_at)
+            wait = when - datetime.now(timezone.utc) if when else timedelta(0)
+            if not timedelta(minutes=15) <= wait <= timedelta(days=28, hours=23):
+                raise IGError("Facebook needs a publishing time between 15 minutes and 29 days from now.")
+            publish_at = utc(when)
+        page = facebook.Page()
+        same = next((r for r in page.reels() if same_text(v["caption"]) and same_text(r["description"]) == same_text(v["caption"])), None)
+        if same:
+            raise IGError("A Reel with this caption is already on your Page: %s\nPress Sync Facebook to mark it as posted, "
+                          "or change the caption if you really want a second one." % same["link"])
+        vid = page.upload(f["mp4"], progress)
+        page.finish(vid, v["caption"], when.timestamp() if when else 0)
+        progress("3/4 Waiting for Facebook to process the video ...")
+        update(base, "facebook", video_id=vid)
+        note = ""
+        try:
+            if not page.wait_processed(vid):
+                note = "Facebook was still processing the video. Check your Page."
+        except IGError as e:
+            if str(e).startswith("Facebook could not process"):
+                raise
+            note = "Could not check the result: %s" % e       # accepted already, so it must not be posted again
+    except Exception as e:
+        msg = str(e) if isinstance(e, IGError) else "Unexpected error: %r" % e
+        update(base, "facebook", status="failed", error=msg)
+        log(base, "Facebook FAILED " + msg)
+        raise IGError(msg)
+    link = page.link(vid)
+    update(base, "facebook", status="posted", link=link, publish_at=publish_at, posted_at=now(), error="", note=note)
+    log(base, "Facebook: %s %s" % ("scheduled for " + publish_at if publish_at else "posted", link))
+    if f["thumb"] and not note:
+        try:
+            page.set_cover(vid, f["thumb"])
+            progress("    cover set")
+        except Exception as e:
+            note = "Cover not set: %s" % e
+            update(base, "facebook", note=note)
+            log(base, "Facebook: " + note)
+    if note:
+        progress("    " + note)
+    progress("4/4 Done.")
+    return vid, link
+
+
+def sync_facebook():
+    """Mark queued videos as posted when the Page has a Reel with the same caption (or the Instagram one)."""
+    live = facebook.Page().reels()
+    by = {same_text(r["description"]): r for r in reversed(live) if same_text(r["description"])}
+    insta, found = {r["base"]: r["caption"] for r in rows()}, []
+    for v in rows("facebook"):
+        r = by.get(same_text(v["caption"])) or by.get(same_text(insta.get(v["base"])))
+        if r and v["status"] in OPEN:
+            t = parse_time(re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", r["created"]))
+            update(v["base"], "facebook", status="posted", link=r["link"], video_id=r["id"], publish_at="",
+                   posted_at=t.astimezone().strftime("%Y-%m-%d %H:%M:%S") if t else "", note="found on Facebook", error="")
             found.append(v["base"])
     return {"checked": len(live), "found": found}

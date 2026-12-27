@@ -1,6 +1,6 @@
 # Reel Publisher
 
-Post videos from a folder to Instagram as Reels and to YouTube as Shorts. Drop an `.mp4` and a `.txt` into `ready/`, open the panel, press **Post**.
+Post videos from a folder to Instagram as Reels, to YouTube as Shorts and to a Facebook Page as Reels. Drop an `.mp4` and a `.txt` into `ready/`, open the panel, press **Post**.
 
 ![The Reel Publisher panel: the next Reel with its cover and caption, and the queue below](docs/panel-light.jpg)
 
@@ -8,8 +8,8 @@ Post videos from a folder to Instagram as Reels and to YouTube as Shorts. Drop a
 - Needs only Python 3.8 or newer: nothing else to install
 - Keeps a queue in SQLite, so the panel and the command line never post the same video twice
 - Edit captions, reorder, hold or skip videos before posting
-- Each video has its own Instagram and YouTube status; use either one, or both
-- Schedule several YouTube videos at once: YouTube publishes them on time, even when your computer is off
+- Each video has its own Instagram, YouTube and Facebook status; use one, two or all three
+- Schedule several videos at once on YouTube or Facebook: they go public on time, even when your computer is off
 
 | Posted Reels | Dark mode |
 |---|---|
@@ -27,7 +27,7 @@ Post videos from a folder to Instagram as Reels and to YouTube as Shorts. Drop a
 4. Start the panel: double-click `start.bat` (Windows) or run `./start.sh` (macOS, Linux). It opens http://localhost:8000.
 5. Check that your account name shows at the top, then press **Post to Instagram**.
 
-For YouTube, follow [Set up YouTube access](#set-up-youtube-access) and choose **YouTube** at the top of the panel. You can use YouTube without Instagram.
+For YouTube, follow [Set up YouTube access](#set-up-youtube-access) and choose **YouTube** at the top of the panel. You can use YouTube without Instagram. For a Facebook Page, follow [Set up Facebook posting](#set-up-facebook-posting).
 
 New files appear in the panel by themselves within a few seconds. Nothing is posted until you press the button.
 
@@ -59,7 +59,7 @@ Instagram allows 2,200 characters; longer captions are cut.
 
 The `.txt` is read once, when the video joins the queue. After that, edit the caption or the YouTube details in the panel.
 
-Optional: `my-video.jpg` (or `my-video_thumb_vertical.jpg`) is shown as the preview in the panel. It becomes the YouTube cover, and the Reel's cover if you set up [cover images](#cover-images-optional).
+Optional: `my-video.jpg` (or `my-video_thumb_vertical.jpg`) is shown as the preview in the panel. It becomes the YouTube and Facebook cover, and the Reel's cover if you set up [cover images](#cover-images-optional).
 
 ## Set up Instagram access
 
@@ -183,9 +183,38 @@ Keep `client_secret...json` and `youtube_token.json` private. Git ignores both. 
 - **No doubles:** the panel refuses a video when your channel already has one with the same title.
 - **Covers:** if YouTube does not accept the cover, the video stays up and the panel tells you why. YouTube may ask you to verify your phone number first.
 
+## Set up Facebook posting
+
+Instagram's API has no switch that shares a Reel to Facebook, so the panel posts the video to your Page itself. This works for **Pages**, not for personal profiles. It needs the Meta app from [Set up Instagram access](#set-up-instagram-access) and a token with more permissions. Keep it separate, so that your Instagram token stays as it is.
+
+1. In your app's dashboard, open **Use cases** and add the one for managing everything on your Page, if it is not there yet.
+2. In the [Graph API Explorer](https://developers.facebook.com/tools/explorer/), choose your app and add these permissions:
+   - `pages_show_list`, `pages_read_engagement` and `pages_manage_posts`: needed to post
+   - `pages_read_user_content` and `pages_manage_engagement`: needed for covers
+3. Generate the token and select your Page when asked. Then [make it long-lived](#4-make-it-long-lived).
+4. Paste the long-lived token into the Explorer and run `me/accounts?fields=name,access_token`. Copy the `access_token` of your Page.
+
+   If the answer is an empty list, which happens with Pages in a business portfolio, run `PAGE_ID?fields=name,access_token` instead. The Page ID is under **About > Page transparency** on your Page.
+5. Add it to `instagram_settings.json`, next to what is already there. Mind the comma on the line before it:
+   ```json
+   "facebook": {
+     "access_token": "PAGE_TOKEN"
+   }
+   ```
+6. Restart the panel, choose **Facebook** and press the account button at the top. You should see the name of your Page. If the panel says that the token stops working on some date, step 3 or 4 was skipped. Then press **Sync Facebook** to mark Reels that are already there.
+
+**Check that others can see your Reels.** Meta shows content made by an app in **Development** mode only to people with a role in that app. Post one Reel, then open it in a private browser window. If it is not visible there, switch the app to **Live** in its dashboard; Meta asks for a privacy policy address first.
+
+### Good to know
+
+- **Scheduling:** from 20 minutes to 29 days ahead. The panel suggests the same times of day as for YouTube. To change or cancel a scheduled Reel, use Meta Business Suite.
+- **Videos:** vertical 9:16, 3 to 90 seconds. Facebook allows 30 Reels a day through the API.
+- **Caption:** starts as a copy of the Instagram caption. After that you can edit each one separately.
+- **No doubles:** the panel refuses a video when your Page already has a Reel with the same caption. It cannot see Reels that are scheduled elsewhere.
+
 ## Cover images (optional)
 
-This section is about Instagram; YouTube covers need no setup. By default the Reel's cover is a frame of the video. To use your own image, Instagram needs a public link to it, so the panel can upload it to a GitHub repository first. Skip this section and everything works without it.
+This section is about Instagram; YouTube and Facebook covers need no setup. By default the Reel's cover is a frame of the video. To use your own image, Instagram needs a public link to it, so the panel can upload it to a GitHub repository first. Skip this section and everything works without it.
 
 1. Create a **public** GitHub repository just for covers, for example `reel-covers`, with a README so that it is not empty.
 2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Only select repositories** and pick that one, then set the **Contents** permission to **Read and write**.
@@ -213,6 +242,7 @@ Uploaded covers are public and stay in the repository. You can delete them once 
 | `thumb_offset_ms` | Which moment of the video becomes the cover; default `1500` (1.5 seconds) |
 | `ready_dir` | Use another folder instead of `ready/`, for example `"D:/videos/ready"` |
 | `github_covers` | Optional, see [cover images](#cover-images-optional) |
+| `facebook` | Optional, see [Facebook posting](#set-up-facebook-posting). Can also hold `page_id`, if the token can use several Pages |
 | `api_version` | Graph API version; default `v23.0` |
 
 To use another port, set the environment variable `PANEL_PORT`.

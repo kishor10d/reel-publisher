@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Reel Publisher: a local web panel that posts the videos in ready/ to Instagram and YouTube.
+"""Reel Publisher: a local web panel that posts the videos in ready/ to Instagram, YouTube and a Facebook Page.
 Run start.bat (Windows), ./start.sh (macOS/Linux) or: python server.py"""
 import http.server, json, os, re, socketserver, sys, threading, time, urllib.parse, webbrowser
-import covers, instagram, library, youtube
+import covers, facebook, instagram, library, youtube
+from datetime import datetime, timedelta, timezone
 from instagram import IGError
 from youtube import YTError
 
@@ -12,7 +13,8 @@ POST_LOCK = threading.Lock()
 JOB = {"base": "", "platform": "", "n": 0, "total": 0, "steps": [], "results": [], "done": True, "ok": False, "stop": False, "error": "", "link": ""}
 ACCOUNT = {"username": "", "error": "", "checked": "", "covers": ""}
 YOUTUBE = {"channel": "", "error": "", "checked": ""}
-TABLES = {"instagram": "videos", "youtube": "youtube"}
+FACEBOOK = {"page": "", "error": "", "warning": "", "checked": ""}
+TABLES = {"instagram": "videos", "youtube": "youtube", "facebook": "facebook"}
 
 
 def run_tasks(tasks):
@@ -32,6 +34,8 @@ def run_tasks(tasks):
             try:
                 if platform == "youtube":
                     _, link = library.yt_post_claimed(base, t["privacy"], t["publish_at"], steps.append)
+                elif platform == "facebook":
+                    _, link = library.fb_post_claimed(base, t["publish_at"], steps.append)
                 else:
                     _, link = library.post_claimed(base, library.one(base)["caption"], steps.append)
                 steps.append("DONE.")
@@ -59,16 +63,17 @@ def start_tasks(tasks):
         if not v:
             return 404, {"error": "unknown video"}
         if t["platform"] == "youtube":
-            t["privacy"], t["publish_at"] = t.get("privacy"), t.get("publish_at") or ""
+            t["privacy"] = t.get("privacy")
             if t["privacy"] not in ("public", "unlisted", "private"):
                 return 400, {"error": "choose who can see the video"}
             if library.yt_problem(v):
                 return 200, {"error": "%s: %s" % (v["title"] or t["base"], library.yt_problem(v))}
-            if t["publish_at"]:
-                when = library.parse_time(t["publish_at"])
-                if not when:
-                    return 400, {"error": "bad publishing time"}
-                t["publish_at"] = library.utc(when)
+        t["publish_at"] = "" if t["platform"] == "instagram" else t.get("publish_at") or ""     # Instagram cannot schedule
+        if t["publish_at"]:
+            when = library.parse_time(t["publish_at"])
+            if not when:
+                return 400, {"error": "bad publishing time"}
+            t["publish_at"] = library.utc(when)
     if any(t["platform"] == "youtube" for t in tasks) and not youtube.connected():
         return 200, {"error": "Sign in to YouTube first."}
     if not POST_LOCK.acquire(blocking=False):
@@ -97,14 +102,37 @@ def youtube_state():
     return out
 
 
+def facebook_state():
+    out = dict(FACEBOOK, connected=bool(FACEBOOK["page"] and not FACEBOOK["error"]), slots=[])
+    try:
+        last = library.utc(datetime.now(timezone.utc) + timedelta(days=28))
+        out["slots"] = [s for s in library.free_slots(table="facebook", ahead=30) if s < last]
+    except YTError as e:
+        out["error"] = str(e)
+    return out
+
+
+def check_facebook():
+    try:
+        page = facebook.Page()
+        lack, ends = page.check()
+        FACEBOOK["warning"] = "This Facebook token stops working on %s. Replace it with a long-lived Page token." % time.strftime(
+            "%d %b %Y at %H:%M", time.localtime(ends)) if ends else ""
+        FACEBOOK.update(page=page.name or page.id, error="The token is missing a permission: %s. %s" % (", ".join(lack), facebook.GUIDE) if lack else "")
+    except IGError as e:
+        FACEBOOK.update(page="", error=str(e), warning="")
+    FACEBOOK["checked"] = time.strftime("%H:%M")
+    return facebook_state()
+
+
 def state():
     rs, found = library.rows(), library.files()
-    yt = {r["base"]: r for r in library.rows("youtube")}
+    yt, fb = ({r["base"]: r for r in library.rows(t)} for t in ("youtube", "facebook"))
     for r in rs:
         f = found.get(r["base"])
         r["has_video"], r["has_thumb"] = bool(f), bool(f and f["thumb"])
-        r["yt"] = yt.get(r["base"])
-    return {"videos": rs, "account": ACCOUNT, "youtube": youtube_state(), "ready_dir": library.ready_dir()}
+        r["yt"], r["fb"] = yt.get(r["base"]), fb.get(r["base"])
+    return {"videos": rs, "account": ACCOUNT, "youtube": youtube_state(), "facebook": facebook_state(), "ready_dir": library.ready_dir()}
 
 
 def check_youtube():
@@ -221,7 +249,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             JOB["stop"] = True
             return 200, {"ok": True}
         if p == "/api/caption":
-            library.update(d["base"], caption=d["caption"])
+            if table == "youtube":
+                return 400, {"error": "YouTube has no caption"}
+            library.update(d["base"], table, caption=str(d["caption"]))
             return 200, {"ok": True}
         if p == "/api/youtube_details":
             kw = {k: d[k] for k in library.YT_FIELDS if k in d}
@@ -248,10 +278,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 kw.update(note="marked as posted by hand", posted_at=library.now())
                 if re.match(r"https?://", d.get("link") or ""):
                     kw["link"] = d["link"]
-            if table == "youtube":
+            if table != "videos":
                 kw["publish_at"] = ""
             library.update(d["base"], table, **kw)
-            library.log(d["base"], ("YouTube: " if table == "youtube" else "") + "status -> " + st)
+            library.log(d["base"], library.PREFIX.get(table, "") + "status -> " + st)
             return 200, {"ok": True}
         if p == "/api/mark_upto":
             return 200, {"marked": library.mark_upto(d["base"], table)}
@@ -272,6 +302,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return 200, check_youtube()
         if p == "/api/youtube_sign_in":
             return 200, {"url": youtube.start_sign_in()}
+        if p == "/api/check_facebook":
+            return 200, check_facebook()
+        if p == "/api/sync_facebook":
+            return 200, library.sync_facebook()
         if p == "/api/sync_youtube":
             return 200, library.sync_youtube()
         return 404, {"error": "unknown"}
