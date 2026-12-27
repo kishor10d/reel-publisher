@@ -108,6 +108,34 @@ def make_caption(title, desc):
     return cap.strip()[:MAX_CAPTION]
 
 
+SHORTS = r"(?i)#(?:yt|youtube)?_?shorts?(?:_?(?:video|videos|feed|viral))?(?![^\s#.,!?])"      # #short, #shorts, #ytshorts ...
+HASHTAG = r"#[^\s#]+"
+MIN_TAGS = 5                                          # related hashtags wanted on Facebook, besides #reels
+
+
+def facebook_caption(caption, tags="", reels=True):
+    """The caption without #shorts, then its hashtags (filled up from the TAGS line), then #reels."""
+    text = re.sub(SHORTS, "", caption or "").strip()
+    end = re.search(r"(?:\s*%s)*\s*$" % HASHTAG, text)      # only the hashtags at the end move; those inside a sentence stay
+    body, last = text[:end.start()].strip(), re.findall(HASHTAG, end.group())
+    if not body and not last:
+        return ""
+    reels = reels or any(h.lower() == "#reels" for h in last)
+    seen, out = {h.lower() for h in re.findall(HASHTAG, body)} | {"#reels"}, []
+    extra = []
+    for t in tags.split(","):
+        words = re.sub(r"[^\w\s\u0900-\u0dff]", "", t).split()
+        if 1 <= len(words) <= 3 and len("".join(words)) <= 24:     # a search phrase makes no useful hashtag
+            extra.append("#" + "".join(words).lower())
+    for n, h in enumerate(last + extra):
+        if h.lower() in seen or re.fullmatch(SHORTS, h) or (n >= len(last) and len(seen) > MIN_TAGS):
+            continue
+        seen.add(h.lower())
+        out.append(h)
+    line = " ".join(out + (["#reels"] if reels else []))
+    return (body[:MAX_CAPTION - len(line) - 2] + "\n\n" + line).strip()
+
+
 # ---------- database ----------
 @contextmanager
 def db():
@@ -184,10 +212,17 @@ def scan():
                 d = {}
             if d.get("title"):
                 c.execute("UPDATE youtube SET " + ",".join(k + "=?" for k in d) + " WHERE base=?", list(d.values()) + [base])
-        # The Facebook side starts with the Instagram caption.
-        c.execute("INSERT OR IGNORE INTO facebook(base,caption) SELECT base,COALESCE(caption,'') FROM videos")
-        c.execute("UPDATE facebook SET caption=(SELECT COALESCE(caption,'') FROM videos v WHERE v.base=facebook.base) "
-                  "WHERE caption='' AND status='waiting'")
+        # The Facebook side starts with the Instagram caption, with its own hashtag rules.
+        c.execute("INSERT OR IGNORE INTO facebook(base) SELECT base FROM videos")
+        for r in c.execute("SELECT v.base, v.caption, y.tags FROM facebook f JOIN videos v ON v.base=f.base LEFT JOIN youtube y ON y.base=f.base "
+                           "WHERE f.caption='' AND f.status='waiting' AND v.caption!=''").fetchall():
+            txt = (found.get(r["base"]) or {}).get("txt")
+            try:
+                own = bool(txt) and not has_sections(read_text(txt))       # a plain caption is used as you wrote it
+            except OSError:
+                continue
+            c.execute("UPDATE facebook SET caption=? WHERE base=?",
+                      (facebook_caption(r["caption"], "" if own else r["tags"] or "", not own), r["base"]))
     return added
 
 
@@ -415,7 +450,9 @@ def sync_youtube():
 
 # ---------- Facebook ----------
 def same_text(s):
-    return " ".join(unicodedata.normalize("NFC", s or "").split()).casefold()
+    """For comparing captions: hashtags differ between platforms, so they do not count, unless there is nothing else."""
+    s = unicodedata.normalize("NFC", s or "")
+    return " ".join((re.sub(HASHTAG, " ", s).strip() or s).split()).casefold()
 
 
 def fb_post_claimed(base, publish_at="", progress=lambda s: None):
@@ -433,6 +470,7 @@ def fb_post_claimed(base, publish_at="", progress=lambda s: None):
             if not timedelta(minutes=15) <= wait <= timedelta(days=28, hours=23):
                 raise IGError("Facebook needs a publishing time between 15 minutes and 29 days from now.")
             publish_at = utc(when)
+        v["caption"] = facebook_caption(v["caption"], reels=False)          # also after editing by hand
         page = facebook.Page()
         same = next((r for r in page.reels() if same_text(v["caption"]) and same_text(r["description"]) == same_text(v["caption"])), None)
         if same:

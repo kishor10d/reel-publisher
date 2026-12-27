@@ -209,8 +209,8 @@ Instagram's API has no switch that shares a Reel to Facebook, so the panel posts
 
 - **Scheduling:** from 20 minutes to 29 days ahead. The panel suggests the same times of day as for YouTube. To change or cancel a scheduled Reel, use Meta Business Suite.
 - **Videos:** vertical 9:16, 3 to 90 seconds. Facebook allows 30 Reels a day through the API.
-- **Caption:** starts as a copy of the Instagram caption. After that you can edit each one separately.
-- **No doubles:** the panel refuses a video when your Page already has a Reel with the same caption. It cannot see Reels that are scheduled elsewhere.
+- **Caption:** starts as a copy of the Instagram caption, and you can edit each one separately. With a sectioned `.txt`, short tags from its `TAGS` line are added until there are 5 related hashtags, and `#reels` comes last. `#short`, `#shorts` and similar are always removed.
+- **No doubles:** the panel refuses a video when your Page already has a Reel with the same caption, whatever its hashtags. It cannot see Reels that are scheduled elsewhere.
 
 ## Cover images (optional)
 
