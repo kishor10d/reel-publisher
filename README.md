@@ -131,7 +131,7 @@ This Page token has **no expiry date** when it comes from a long-lived token. It
 
 ### 6. Add them to the settings
 
-Copy `instagram_settings.example.json` to `instagram_settings.json` and fill in both values:
+Copy `instagram_settings.example.json` to `instagram_settings.json` and fill in the first two values. Leave the `facebook` and `github_covers` parts empty unless you set them up later:
 
 ```json
 {
@@ -195,7 +195,7 @@ Instagram's API has no switch that shares a Reel to Facebook, so the panel posts
 4. Paste the long-lived token into the Explorer and run `me/accounts?fields=name,access_token`. Copy the `access_token` of your Page.
 
    If the answer is an empty list, which happens with Pages in a business portfolio, run `PAGE_ID?fields=name,access_token` instead. The Page ID is under **About > Page transparency** on your Page.
-5. Add it to `instagram_settings.json`, next to what is already there. Mind the comma on the line before it:
+5. Put it in the `facebook` part of `instagram_settings.json`. If that part is missing, add it, and mind the comma on the line before it:
    ```json
    "facebook": {
      "access_token": "PAGE_TOKEN"
@@ -218,7 +218,7 @@ This section is about Instagram; YouTube and Facebook covers need no setup. By d
 
 1. Create a **public** GitHub repository just for covers, for example `reel-covers`, with a README so that it is not empty.
 2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Only select repositories** and pick that one, then set the **Contents** permission to **Read and write**.
-3. Add this to `instagram_settings.json`:
+3. Fill in the `github_covers` part of `instagram_settings.json`, or add it if it is missing:
    ```json
    "github_covers": {
      "repo": "your-name/reel-covers",

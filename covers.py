@@ -89,7 +89,8 @@ class GitHubCovers:
 
 
 def configured(settings):
-    return bool(settings.get("github_covers"))
+    c = settings.get("github_covers")
+    return any(c.values()) if isinstance(c, dict) else bool(c)          # left empty, as in the example file, means off
 
 
 def cover_url(settings, image, progress=lambda s: None):
