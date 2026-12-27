@@ -307,7 +307,7 @@ function render(){
   $$('video[data-src]').forEach(v=>lazy.observe(v));
 }
 const lazy=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.src=e.target.dataset.src;lazy.unobserve(e.target)}}),{rootMargin:'300px'});
-function tags(v){return (!v.has_video?'<span class="tag missing">File missing</span>':'')+({failed:'<span class="tag failed">Failed</span>',hold:'<span class="tag hold">On hold</span>',posting:'<span class="tag posting">Posting</span>'}[v.status]||'')+v.on.map(p=>`<span class="tag">On ${NAMES[p]}</span>`).join('')}
+function tags(v){return (!v.has_video?'<span class="tag missing">File missing</span>':'')+({failed:'<span class="tag failed">Failed</span>',hold:'<span class="tag hold">On hold</span>',posting:'<span class="tag posting">Posting</span>'}[v.status]||'')+v.on.map(p=>`<span class="tag">Already on ${NAMES[p]}</span>`).join('')}
 function rowQueue(v){
   const open=openCap===v.base,busy=v.status==='posting';
   return `<div class="row" draggable="${!open}" data-row="${esc(v.base)}"><span class="grip" title="Drag to reorder">${I.grip}</span>${cover(v)}
