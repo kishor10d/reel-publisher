@@ -220,7 +220,7 @@ const I={
   dots:'<svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg>',
   grip:'<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>'
 };
-let S=null, P=['youtube','facebook'].includes(localStorage.platform)?localStorage.platform:'instagram', tab='queue', openCap=null, dragging=null, timer=null;
+let S=null, P=['youtube','facebook'].includes(localStorage.platform)?localStorage.platform:'instagram', tab='queue', openCap=null, dragging=null, timer=null, stuck={};
 
 async function api(path,body){
   try{
@@ -284,14 +284,15 @@ function render(){
   $('#note').innerHTML=YT()?(!y.configured?`YouTube is not set up yet. Put the client_secret file from Google into <b>${esc(y.folder)}</b>, then reload this page.`:`${esc(a.error)} <button class="btn" data-act="connect">Sign in to YouTube</button>`)+(!y.configured&&y.error?` ${esc(y.error)}`:'')+` <a href="${GUIDE}youtube-access" target="_blank" rel="noopener">Setup guide</a>`
     :a.error?`${esc(a.error)} <a href="${GUIDE}${FB()?'facebook-posting':'instagram-access'}" target="_blank" rel="noopener">Setup guide</a>`:esc(covers)+(FB()&&covers?` <a href="${GUIDE}facebook-posting" target="_blank" rel="noopener">Setup guide</a>`:'');
 
-  const nx=vs.find(v=>['waiting','failed'].includes(v.status)&&v.has_video);S.next=nx?.base;
+  // a video keeps its place here until it is posted: while it uploads, and after it failed
+  const nx=vs.find(v=>v.status==='posting')||vs.find(v=>v.base===stuck[P]&&v.status==='failed'&&v.has_video)||vs.find(v=>['waiting','failed'].includes(v.status)&&v.has_video),busy=nx?.status==='posting';S.next=nx?.base;
   $('#next').innerHTML=nx?`<div class="next">${cover(nx)}<div class="edit">
-    <div class="lead">${nx.status==='failed'?'Posting failed, ready to try again':YT()?'Next to upload':'Next to post'}</div>
+    <div class="lead">${busy?'Uploading now':nx.status==='failed'?'Posting failed, ready to try again':YT()?'Next to upload':'Next to post'}</div>
     <h2>${esc(name(nx))}</h2><div class="file">${tags({...nx,status:''})}${esc(nx.base)}.mp4</div>
     ${nx.error?`<div class="err">${esc(nx.error)}</div>`:''}${editor(nx)}
-    <div class="acts"><button class="btn main big" data-act="post" data-b="${esc(nx.base)}">${YT()?'Upload to YouTube':'Post to '+SITE()}</button>${!IG()?'<button class="btn big" data-act="several">Schedule several</button>':''}
+    ${busy?'<div class="acts"><button class="btn main big" data-act="progress">Show progress</button></div>':`<div class="acts"><button class="btn main big" data-act="post" data-b="${esc(nx.base)}">${YT()?'Upload to YouTube':'Post to '+SITE()}</button>${!IG()?'<button class="btn big" data-act="several">Schedule several</button>':''}
       <button class="btn bare" data-act="hold" data-b="${esc(nx.base)}">Hold</button><button class="btn bare" data-act="skip" data-b="${esc(nx.base)}">Skip</button>
-      ${menu(nx,[['mark','Mark as posted'],['upto','Mark this and earlier as posted']])}</div></div></div>`
+      ${menu(nx,[['mark','Mark as posted'],['upto','Mark this and earlier as posted']])}</div>`}</div></div>`
   :`<div class="blank"><h2>${vs.length?'You’re all caught up':'Add your first video'}</h2><p>Put a video and a text file with the same name, such as <code>my-video.mp4</code> and <code>my-video.txt</code>, into</p><p><code>${esc(S.ready_dir)}</code></p><p>They show up here within a few seconds.</p></div>`;
 
   const sets={queue:vs.filter(v=>inQueue(v)&&v.base!==S.next),
@@ -332,7 +333,7 @@ async function saveYT(box){
   if(!Object.keys(d).length)return;const r=await api('/api/youtube_details',{base:b,...d});if(r.error)return toast(r.error);Object.assign(v,d);const w=find(b);if(YT()&&w)Object.assign(w,d);
 }
 async function status(b,st,extra={}){const r=await api('/api/status',{platform:P,base:b,status:st,...extra});await load();if(r.error)toast(r.error)}
-async function move(b,to){const o=order(),i=o.indexOf(b);o.splice(i,1);o.splice(Math.max(0,to(i,o.length)),0,b);await api('/api/reorder',{order:o});await load()}
+async function move(b,to){stuck={};const o=order(),i=o.indexOf(b);o.splice(i,1);o.splice(Math.max(0,to(i,o.length)),0,b);await api('/api/reorder',{order:o});await load()}
 const act={
   async platform(b){await flush();P=localStorage.platform=b;tab='queue';openCap=null;render();if(FB()?!S.facebook.checked:YT()&&S.youtube.connected&&!S.youtube.checked)firstCheck()},
   async tab(b){await flush();tab=b;openCap=null;render();$(`#tabs [data-b="${b}"]`).focus()},
@@ -365,6 +366,7 @@ const act={
     n.oninput=draw;draw();if(!await open(d))return;
     send(pick().map((v,i)=>({platform:P,base:v.base,privacy:'private',publish_at:slots[i]})));
   },
+  async progress(){const j=await api('/api/job');if(j.done===false)return watch(j);await load();toast(j.error||'This upload was not started from this page, or it has just finished')},
   async stop(_,el){el.disabled=true;await api('/api/stop',{});toast('The rest stays in the queue')},
   async connect(){
     const r=await api('/api/youtube_sign_in',{});if(r.error)return toast(r.error,8000);
@@ -423,10 +425,12 @@ function drawJob(j){
   const a=$('a',d);a.hidden=!(j.ok&&j.link);if(j.link)a.href=j.link;
   $('[data-act=close]',d).textContent=j.done?'Done':'Hide';
 }
-async function watch(){
-  drawJob({steps:[]});$('#job details').open=false;if(!$('#job').open)$('#job').showModal();load();
+async function watch(now={steps:[]}){
+  let shown='';drawJob(now);$('#job details').open=false;if(!$('#job').open)$('#job').showModal();load();
   clearInterval(timer);timer=setInterval(async()=>{const j=await api('/api/job');if(!j.steps)return;drawJob(j);
-    if(j.done){clearInterval(timer);if(!$('#job').open)toast(j.ok?'Posted':'Something was not posted. See History.',7000);load()}},1200);
+    const key=j.platform+j.base;if(!shown)shown=key;   // the next video of a list: show that one, but not while you are typing
+    if(!j.done&&key!==shown&&!dragging&&!$('.menu[open]')&&!/TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName)){shown=key;load()}
+    if(j.done){(j.results||[]).forEach(x=>{if(!x.ok)stuck[x.platform]=x.base});clearInterval(timer);if(!$('#job').open)toast(j.ok?'Posted':'Something was not posted. See History.',7000);load()}},1200);
 }
 
 /* ---------- events ---------- */
@@ -456,7 +460,7 @@ async function autoScan(){
 }
 (async()=>{
   await api('/api/scan',{});await load();if(!S)return;
-  const j=await api('/api/job');if(j.done===false)watch();
+  const j=await api('/api/job');if(j.done===false)watch(j);
   if(!S.account.checked){const r=await api('/api/check',{});if(r.checked){S.account=r;await flush();if(!$('.menu[open],dialog[open]')&&document.activeElement.tagName!=='TEXTAREA')render()}}
   if(!S.facebook.checked){const r=await api('/api/check_facebook',{});if(r.checked){S.facebook=r;if(FB()){await flush();if(!$('.menu[open],dialog[open]')&&document.activeElement.tagName!=='TEXTAREA')render()}}}
   if(YT()&&S.youtube.connected&&!S.youtube.checked&&!$('.menu[open],dialog[open]'))firstCheck();
