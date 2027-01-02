@@ -314,6 +314,10 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = os.name != "nt"      # on Windows this option would let two panels share one port
 
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):      # the browser closed the page before the answer: nothing is wrong
+            super().handle_error(request, client_address)
+
 
 def main():
     port = config.number("PANEL_PORT", 8000)
